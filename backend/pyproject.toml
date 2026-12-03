@@ -7,13 +7,16 @@ dependencies = [
     "fastapi>=0.115,<1",
     "uvicorn[standard]>=0.30,<1",
     "pydantic>=2.7,<3",
-    # No [browser] extra: the web_* tools it pulls in drive one process-wide browser, which cannot
-    # serve several learners at once, so the instructor no longer offers them (see app/agent.py).
-    # No [excel] extra either: nothing here writes spreadsheets.
+    # [browser]: the web_* tools it pulls in (already in app/agent.py's INSTRUCTOR_TOOLS) open one
+    # Chromium per session, not a process-wide instance -- seedagent/tools/web.py's own docstring says
+    # so -- so concurrent learners don't share or close each other's browser. Needs the Dockerfile to
+    # also install the actual browser binary (`playwright install chromium`); the extra alone only
+    # pulls in the `playwright` package.
+    # No [excel] extra: nothing here writes spreadsheets.
     # 1.3.1 is what keyed_sessions became once merged and released: per-session state (instead of
     # module globals) that makes concurrent turns possible, plus a working `web_search` registration.
     # Was pinned to the git branch directly before this existed on PyPI.
-    "seedagent>=1.3.1,<2",
+    "seedagent[browser]>=1.3.1,<2",
     "sqlalchemy>=2.0,<3",
     "cryptography>=43",
     "python-dotenv>=1",

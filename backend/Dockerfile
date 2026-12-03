@@ -10,6 +10,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends git ca-certific
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project
 
+# The [browser] extra (pyproject.toml) only installs the `playwright` Python package; the actual
+# browser binary web_open/web_click/web_page drive is separate and has to be fetched here.
+# --with-deps also apt-installs Chromium's OS-level libraries (it runs its own apt-get update, since
+# the git/ca-certificates layer above already dropped the apt lists).
+RUN uv run playwright install --with-deps chromium
+
 COPY app ./app
 
 # store.py/db.py resolve their defaults relative to this package, which lands this at /app/data --
