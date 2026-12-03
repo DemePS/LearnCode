@@ -11,6 +11,7 @@ services:
       GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID}
       GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET}
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY}
+      LEARNCODE_BOOTSTRAP_ADMIN_LOGIN: ${LEARNCODE_BOOTSTRAP_ADMIN_LOGIN:-}
     volumes:
       - learncode_data:/app/data
     restart: unless-stopped
