@@ -120,11 +120,6 @@ resource "aws_iam_role_policy_attachment" "ssm_core" {
 
 data "aws_iam_policy_document" "instance_inline" {
   statement {
-    sid       = "ReadDeployBucket"
-    actions   = ["s3:GetObject", "s3:ListBucket"]
-    resources = [aws_s3_bucket.deploy.arn, "${aws_s3_bucket.deploy.arn}/*"]
-  }
-  statement {
     sid       = "ReadParameters"
     actions   = ["ssm:GetParameter", "ssm:GetParameters", "ssm:GetParametersByPath"]
     resources = ["arn:aws:ssm:${var.aws_region}:*:parameter/learncode/*"]
@@ -140,23 +135,6 @@ resource "aws_iam_role_policy" "instance_inline" {
 resource "aws_iam_instance_profile" "instance" {
   name = "learncode-ec2-profile"
   role = aws_iam_role.instance.name
-}
-
-# --- Deploy bucket: holds the app's code tarball, nothing else, never public ---------------------
-
-resource "aws_s3_bucket" "deploy" {
-  bucket        = "learncode-deploy-${data.aws_caller_identity.current.account_id}"
-  force_destroy = true
-}
-
-data "aws_caller_identity" "current" {}
-
-resource "aws_s3_bucket_public_access_block" "deploy" {
-  bucket                  = aws_s3_bucket.deploy.id
-  block_public_acls       = true
-  block_public_policy     = true
-  ignore_public_acls      = true
-  restrict_public_buckets = true
 }
 
 # --- RDS Postgres, private, reachable only from the web security group ---------------------------
