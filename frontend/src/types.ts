@@ -133,6 +133,56 @@ export interface Me {
   login: string;
   name: string | null;
   avatar_url: string | null;
+  is_admin: boolean;
+}
+
+/** GET /api/admin/stats: the whole app's usage at a glance. */
+export interface AdminStats {
+  users: number;
+  sessions: number;
+  pages: number;
+}
+
+/** One row of GET /api/admin/users. */
+export interface AdminUser {
+  id: number;
+  login: string;
+  name: string | null;
+  avatar_url: string | null;
+  is_admin: boolean;
+  created_at: string;
+  last_login_at: string | null;
+  session_count: number;
+}
+
+/** One row of GET /api/admin/users/{id}/sessions. */
+export interface AdminSessionSummary {
+  id: string;
+  objective: string;
+  created_at: string;
+  updated_at: string;
+  page_count: number;
+}
+
+/** One page of GET /api/admin/sessions/{id} -- the agent's own payload, shown as-is rather than
+ * rendered: an admin is inspecting the record, not playing the learner's turn. */
+export interface AdminPage {
+  seq: number;
+  kind: string;
+  action: string | null;
+  created_at: string;
+  payload: unknown;
+}
+
+/** GET /api/admin/sessions/{id}: one learner's project, for inspection or deletion. */
+export interface AdminSessionDetail {
+  id: string;
+  user_id: number;
+  user_login: string | null;
+  objective: string;
+  created_at: string;
+  updated_at: string;
+  pages: AdminPage[];
 }
 
 /** One entry of GET /api/learn: enough to resume a project without naming it by hand. */

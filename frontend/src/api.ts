@@ -1,4 +1,8 @@
 import type {
+  AdminSessionDetail,
+  AdminSessionSummary,
+  AdminStats,
+  AdminUser,
   AskResponse,
   ClarifyResponse,
   ClarifyTurn,
@@ -117,6 +121,29 @@ export function logout(): Promise<{ ok: boolean }> {
 /** Where "Sign in with GitHub" points. A plain navigation, not a fetch: the browser has to follow the
  * 302 all the way to github.com for the learner to see GitHub's own consent screen. */
 export const GITHUB_LOGIN_URL = "/api/auth/github/login";
+
+/** The whole app's usage, for the admin panel. Every /api/admin/* call 403s a non-admin (require_admin
+ * in auth.py), which asJson surfaces as an ordinary ApiError the panel can show. */
+export function adminStats(): Promise<AdminStats> {
+  return fetch("/api/admin/stats").then(asJson<AdminStats>);
+}
+
+export function adminListUsers(): Promise<AdminUser[]> {
+  return fetch("/api/admin/users").then(asJson<AdminUser[]>);
+}
+
+export function adminListUserSessions(userId: number): Promise<AdminSessionSummary[]> {
+  return fetch(`/api/admin/users/${userId}/sessions`).then(asJson<AdminSessionSummary[]>);
+}
+
+export function adminGetSession(sessionId: string): Promise<AdminSessionDetail> {
+  return fetch(`/api/admin/sessions/${sessionId}`).then(asJson<AdminSessionDetail>);
+}
+
+/** Delete any learner's session, admin-side -- no ownership check, unlike deleteSession above. */
+export function adminDeleteSession(sessionId: string): Promise<{ ok: boolean }> {
+  return fetch(`/api/admin/sessions/${sessionId}`, { method: "DELETE" }).then(asJson<{ ok: boolean }>);
+}
 
 export function askQuestion(
   sessionId: string,

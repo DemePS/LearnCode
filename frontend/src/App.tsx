@@ -13,6 +13,7 @@ import {
   startSession,
 } from "./api";
 import { ActivityFeed } from "./components/ActivityFeed";
+import { AdminPanel } from "./components/AdminPanel";
 import { AskAI } from "./components/AskAI";
 import { PageRenderer } from "./components/PageRenderer";
 import { EMPTY_INDEX, indexRoadmap, type ExerciseIndex } from "./components/actionLabel";
@@ -75,6 +76,7 @@ function App() {
   // as every screen does, so a reload keeps the learner on it.
   const [route, setRoute] = useState<Route>(() => routeForPath(window.location.pathname));
   const showProjects = route.screen === "projects";
+  const showAdmin = route.screen === "admin";
   // What the running turn is doing, for the feed's headline. "Building your tailored project" only fits
   // the roadmap turn; a submit grades the learner's own code against the exercise, and a retry reopens
   // it, so one fixed title over all of them described the wrong thing for every turn but the first.
@@ -185,7 +187,9 @@ function App() {
     function onPop() {
       const next = routeForPath(window.location.pathname);
       setRoute(next);
-      if (next.screen !== "projects" && next.screen !== "objective") void openFromRoute(next);
+      if (next.screen !== "projects" && next.screen !== "objective" && next.screen !== "admin") {
+        void openFromRoute(next);
+      }
     }
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
@@ -195,7 +199,7 @@ function App() {
   /** Open whatever a route names, reading pages from the database. No turn: every route into a
    * project is a GET, which is the point of the per-screen paths. */
   async function openFromRoute(next: Route) {
-    if (next.screen === "objective" || next.screen === "projects") return;
+    if (next.screen === "objective" || next.screen === "projects" || next.screen === "admin") return;
     setResuming(true);
     setError(null);
     try {
@@ -420,6 +424,39 @@ function App() {
     );
   }
 
+  if (showAdmin) {
+    return (
+      <div className="shell">
+        <header className="topbar">
+          <span className="brand">LearnCode</span>
+          <div className="topbar-actions">
+            {(sessionId || page) && (
+              <button className="btn btn-link" onClick={backToProject}>
+                Back to project
+              </button>
+            )}
+            <button
+              className="btn btn-link"
+              onClick={() => { navigate({ screen: "projects" }); setRoute({ screen: "projects" }); }}
+            >
+              My projects
+            </button>
+            <span className="user">
+              {me.avatar_url && <img className="avatar" src={me.avatar_url} alt="" />}
+              <span className="user-login">{me.login}</span>
+            </span>
+            <button className="btn btn-link" onClick={handleSignOut}>
+              Sign out
+            </button>
+          </div>
+        </header>
+        <main>
+          <AdminPanel />
+        </main>
+      </div>
+    );
+  }
+
   if (resuming) {
     return <div className="shell shell-centered">Loading your session…</div>;
   }
@@ -435,6 +472,14 @@ function App() {
             {(sessionId || page) && (
               <button className="btn btn-link" onClick={backToProject}>
                 Back to project
+              </button>
+            )}
+            {me.is_admin && (
+              <button
+                className="btn btn-link"
+                onClick={() => { navigate({ screen: "admin" }); setRoute({ screen: "admin" }); }}
+              >
+                Admin
               </button>
             )}
             <span className="user">
@@ -543,6 +588,15 @@ function App() {
           <button className="btn btn-link" onClick={startOver}>
             Start a new project
           </button>
+          {me.is_admin && (
+            <button
+              className="btn btn-link"
+              onClick={() => { navigate({ screen: "admin" }); setRoute({ screen: "admin" }); }}
+              disabled={busy}
+            >
+              Admin
+            </button>
+          )}
           <span className="user">
             {me.avatar_url && <img className="avatar" src={me.avatar_url} alt="" />}
             <span className="user-login">{me.login}</span>

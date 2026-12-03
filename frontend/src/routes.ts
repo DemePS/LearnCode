@@ -11,7 +11,8 @@ export type Route =
   | { screen: "projects" }
   | { screen: "project"; sessionId: string }
   | { screen: "roadmap"; sessionId: string }
-  | { screen: "exercise"; sessionId: string; exerciseId: string };
+  | { screen: "exercise"; sessionId: string; exerciseId: string }
+  | { screen: "admin" };
 
 const BASE = "/projects";
 
@@ -30,6 +31,8 @@ export function pathForRoute(route: Route): string {
       return `${BASE}/${route.sessionId}/roadmap`;
     case "exercise":
       return `${BASE}/${route.sessionId}/exercises/${route.exerciseId}`;
+    case "admin":
+      return "/admin";
   }
 }
 
@@ -37,6 +40,7 @@ export function pathForRoute(route: Route): string {
  * needs no project and cannot fail to render. */
 export function routeForPath(pathname: string): Route {
   if (STATIC_PREFIXES.some((p) => pathname.startsWith(p))) return { screen: "objective" };
+  if (pathname.replace(/\/+$/, "") === "/admin") return { screen: "admin" };
   const parts = pathname.replace(/\/+$/, "").split("/").filter(Boolean);
   if (parts[0] !== "projects") return { screen: "objective" };
   if (parts.length === 1) return { screen: "projects" };
