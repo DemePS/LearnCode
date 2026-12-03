@@ -358,6 +358,14 @@ Reply with exactly one JSON object, nothing else:
 """
 
 
+# A hard ceiling, independent of what the model decides on any given call: without this, a model that
+# keeps finding one more reason to ask could stall /start forever for a learner who has already
+# answered in good faith. Two matches CLARIFY_SYSTEM_PROMPT's own two "near-default" questions
+# (language, experience level); past that the model gets no further say -- the next call returns
+# ready=True without even being sent to it.
+CLARIFY_MAX_QUESTIONS = 2
+
+
 def clarify(objective: str, history: list[dict]) -> dict:
     """A lightweight, stateless call -- seedagent's own Anthropic client and model (the same
     get_model()/_get_client() its own session.check_connection() uses for a plain ping), but no
@@ -367,6 +375,8 @@ def clarify(objective: str, history: list[dict]) -> dict:
     the caller (routes.py) keeps it (nothing this short-lived needs its own persisted conversation).
     Returns {"ready": True} or {"ready": False, "question": str}; fails open to {"ready": True} if
     the model's reply can't be read, so a hiccup here never blocks a learner from starting."""
+    if len(history) >= CLARIFY_MAX_QUESTIONS:
+        return {"ready": True}
     parts = [f"Learning objective: {objective}"]
     for turn in history:
         parts.append(f"Q: {turn['question']}\nA: {turn['answer']}")
