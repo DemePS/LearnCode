@@ -204,43 +204,10 @@ resource "aws_eip" "app" {
   tags     = { Name = "learncode-app" }
 }
 
-# --- Config and secrets, readable (and editable) by the instance role and in the console ----------
-# SSM Parameter Store, not S3: this is where the user manages/rotates the DeepSeek key, the GitHub
-# OAuth secret, etc. themselves later, from the console (Systems Manager > Parameter Store), without
-# needing a redeploy from this session.
-
-resource "aws_ssm_parameter" "database_url" {
-  name  = "/learncode/database_url"
-  type  = "SecureString"
-  value = "postgresql+psycopg://learncode:${random_password.db.result}@${aws_db_instance.postgres.endpoint}/learncode"
-}
-
-resource "aws_ssm_parameter" "base_url" {
-  name  = "/learncode/base_url"
-  type  = "String"
-  value = "http://${aws_eip.app.public_ip}"
-}
-
-resource "aws_ssm_parameter" "github_client_id" {
-  name  = "/learncode/github_client_id"
-  type  = "String"
-  value = var.github_client_id
-}
-
-resource "aws_ssm_parameter" "github_client_secret" {
-  name  = "/learncode/github_client_secret"
-  type  = "SecureString"
-  value = var.github_client_secret
-}
-
-resource "aws_ssm_parameter" "learncode_secret_key" {
-  name  = "/learncode/learncode_secret_key"
-  type  = "SecureString"
-  value = var.learncode_secret_key
-}
-
-resource "aws_ssm_parameter" "deepseek_api_key" {
-  name  = "/learncode/deepseek_api_key"
-  type  = "SecureString"
-  value = var.deepseek_api_key
-}
+# --- Config and secrets ------------------------------------------------------------------------
+# These six parameters under /learncode/* live in SSM Parameter Store but are deliberately NOT
+# managed by this Terraform (the aws_ssm_parameter resource's Read calls ssm:DescribeParameters,
+# which this account denies for a reason outside Terraform's control). They are instead written
+# once with a plain `aws ssm put-parameter` call after apply, and from then on are the user's own
+# to view, edit and rotate from the console (Systems Manager > Parameter Store) -- which was the
+# whole point of choosing SSM over anything else.
