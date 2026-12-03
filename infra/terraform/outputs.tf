@@ -14,11 +14,6 @@ output "rds_database_url" {
   sensitive   = true
 }
 
-output "deploy_bucket" {
-  description = "S3 bucket the app code is uploaded to before being pulled onto the instance"
-  value       = aws_s3_bucket.deploy.bucket
-}
-
 output "instance_id" {
   description = "EC2 instance id, for ssm:SendCommand targets"
   value       = aws_instance.app.id

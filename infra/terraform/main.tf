@@ -190,7 +190,7 @@ resource "aws_instance" "app" {
     curl -fsSL "https://awscli.amazonaws.com/awscli-exe-linux-$(uname -m).zip" -o /tmp/awscliv2.zip
     unzip -q /tmp/awscliv2.zip -d /tmp
     /tmp/aws/install
-    mkdir -p /opt/learncode
+    git clone --depth 1 https://github.com/DemePS/LearnCode.git /opt/learncode
   EOF
 
   tags = { Name = "learncode-app" }
@@ -202,4 +202,45 @@ resource "aws_eip" "app" {
   instance = aws_instance.app.id
   domain   = "vpc"
   tags     = { Name = "learncode-app" }
+}
+
+# --- Config and secrets, readable (and editable) by the instance role and in the console ----------
+# SSM Parameter Store, not S3: this is where the user manages/rotates the DeepSeek key, the GitHub
+# OAuth secret, etc. themselves later, from the console (Systems Manager > Parameter Store), without
+# needing a redeploy from this session.
+
+resource "aws_ssm_parameter" "database_url" {
+  name  = "/learncode/database_url"
+  type  = "SecureString"
+  value = "postgresql+psycopg://learncode:${random_password.db.result}@${aws_db_instance.postgres.endpoint}/learncode"
+}
+
+resource "aws_ssm_parameter" "base_url" {
+  name  = "/learncode/base_url"
+  type  = "String"
+  value = "http://${aws_eip.app.public_ip}"
+}
+
+resource "aws_ssm_parameter" "github_client_id" {
+  name  = "/learncode/github_client_id"
+  type  = "String"
+  value = var.github_client_id
+}
+
+resource "aws_ssm_parameter" "github_client_secret" {
+  name  = "/learncode/github_client_secret"
+  type  = "SecureString"
+  value = var.github_client_secret
+}
+
+resource "aws_ssm_parameter" "learncode_secret_key" {
+  name  = "/learncode/learncode_secret_key"
+  type  = "SecureString"
+  value = var.learncode_secret_key
+}
+
+resource "aws_ssm_parameter" "deepseek_api_key" {
+  name  = "/learncode/deepseek_api_key"
+  type  = "SecureString"
+  value = var.deepseek_api_key
 }
