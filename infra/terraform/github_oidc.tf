@@ -28,7 +28,11 @@ data "aws_iam_policy_document" "github_actions_assume" {
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:DemePS/LearnCode:ref:refs/heads/main"]
+      # Not the plain "repo:DemePS/LearnCode:ref:..." the AWS/GitHub docs show as the common case:
+      # this account has GitHub's "immutable IDs" OIDC format on, so the real sub claim suffixes
+      # the owner and repo names with their numeric GitHub ids (stable across a rename, unlike the
+      # name) -- confirmed by printing the token's own claims rather than guessing.
+      values = ["repo:DemePS@75910042/LearnCode@1416641625:ref:refs/heads/main"]
     }
   }
 }
