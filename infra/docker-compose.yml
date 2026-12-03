@@ -1,0 +1,29 @@
+services:
+  backend:
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+    environment:
+      LEARNCODE_AUTH: ${LEARNCODE_AUTH:-}
+      LEARNCODE_DATABASE_URL: ${LEARNCODE_DATABASE_URL}
+      LEARNCODE_BASE_URL: ${LEARNCODE_BASE_URL}
+      LEARNCODE_SECRET_KEY: ${LEARNCODE_SECRET_KEY}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY}
+    volumes:
+      - learncode_data:/app/data
+    restart: unless-stopped
+
+  caddy:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.caddy
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  learncode_data:
