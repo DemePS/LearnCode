@@ -89,9 +89,6 @@ def test_anonymous_gets_401(app_module):
         assert client.get("/api/learn/" + "a" * 32).status_code == 401
         assert client.post("/api/learn/start",
                            json={"objective": "x", "history": []}).status_code == 401
-        # /clarify creates nothing but costs a model call, so it is gated for the same reason.
-        assert client.post("/api/learn/clarify",
-                           json={"objective": "x", "history": []}).status_code == 401
 
 
 def test_login_redirects_with_state_cookie(app_module):

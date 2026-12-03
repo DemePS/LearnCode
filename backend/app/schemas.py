@@ -16,16 +16,6 @@ class ClarifyTurn(BaseModel):
     answer: str
 
 
-class ClarifyRequest(BaseModel):
-    objective: str
-    history: list[ClarifyTurn] = []
-
-
-class ClarifyResponse(BaseModel):
-    ready: bool
-    question: str | None = None
-
-
 class StartRequest(BaseModel):
     objective: str
     history: list[ClarifyTurn] = []
@@ -61,6 +51,18 @@ class ProgressResponse(BaseModel):
 class PageResponse(BaseModel):
     session_id: str
     page: dict[str, Any]
+
+
+class StartResponse(BaseModel):
+    """/start runs agent.clarify first, deterministically, before ever creating a session: `ready`
+    says which of the two outcomes this is. Not ready -- `question` is set, `session_id`/`page` are
+    not, and nothing was created; call /start again with the same objective and `history` plus this
+    answer appended. Ready -- the roadmap turn actually ran, same as the old /start response."""
+
+    ready: bool
+    question: str | None = None
+    session_id: str | None = None
+    page: dict[str, Any] | None = None
 
 
 class SessionSummary(BaseModel):

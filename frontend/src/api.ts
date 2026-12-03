@@ -4,12 +4,12 @@ import type {
   AdminStats,
   AdminUser,
   AskResponse,
-  ClarifyResponse,
   ClarifyTurn,
   Me,
   PageResponse,
   ProgressResponse,
   SessionListResponse,
+  StartResult,
   ExerciseListResponse,
 } from "./types";
 
@@ -35,24 +35,19 @@ async function asJson<T>(res: Response): Promise<T> {
 
 const asPageResponse = asJson<PageResponse>;
 
-export function clarify(objective: string, history: ClarifyTurn[]): Promise<ClarifyResponse> {
-  return fetch("/api/learn/clarify", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ objective, history }),
-  }).then(asJson<ClarifyResponse>);
-}
-
+/** Runs agent.clarify first (deterministic, no session created) and, only once it is satisfied,
+ * the roadmap turn -- see types.ts's StartResult. Call it again with the same objective and
+ * `history` plus the learner's new answer for as long as it keeps coming back not ready. */
 export function startSession(
   objective: string,
   history: ClarifyTurn[] = [],
   turnId = "",
-): Promise<PageResponse> {
+): Promise<StartResult> {
   return fetch("/api/learn/start", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ objective, history, turn_id: turnId }),
-  }).then(asPageResponse);
+  }).then(asJson<StartResult>);
 }
 
 export function sendAction(

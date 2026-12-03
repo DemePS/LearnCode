@@ -106,10 +106,12 @@ export interface ClarifyTurn {
   answer: string;
 }
 
-export interface ClarifyResponse {
-  ready: boolean;
-  question: string | null;
-}
+/** What /api/learn/start returns: agent.clarify runs first, deterministically, on every call --
+ * either it still needs one more answer (no session was created; call /start again with that
+ * answer appended to `history`) or it was satisfied and the roadmap turn actually ran. */
+export type StartResult =
+  | { ready: false; question: string }
+  | { ready: true; session_id: string; page: Page };
 
 /** One line of the live activity feed shown while a turn runs (backend/app/progress.py). `detail`
  * names the thing being worked on, and `ok === false` marks a step the agent had to work around. */

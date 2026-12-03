@@ -3,10 +3,10 @@
 DATA_DIR/workspaces/<session_id>), so seedagent's own on-disk conversation (resume=True) carries the
 history between HTTP requests without this process keeping anything in memory itself.
 
-Concurrency: with seedagent's keyed-sessions branch a session's state lives in a state.Session object
-bound to the thread that opened it, so two learners' turns no longer share module globals and can run
-at the same time. Each turn keeps its own Session and always unbinds it (state.close_session), which
-is what lets the next turn -- on whatever worker thread the pool picks -- reload it from disk.
+Concurrency: a session's state lives in a state.Session object bound to the thread that opened it, so
+two learners' turns don't share module globals and can run at the same time. Each turn keeps its own
+Session and always unbinds it (state.close_session), which is what lets the next turn -- on whatever
+worker thread the pool picks -- reload it from disk.
 """
 
 from __future__ import annotations

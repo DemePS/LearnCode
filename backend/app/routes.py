@@ -25,14 +25,13 @@ from .schemas import (
     ActionRequest,
     AskRequest,
     AskResponse,
-    ClarifyRequest,
-    ClarifyResponse,
     ExerciseListResponse,
     ExerciseSummary,
     PageResponse,
     ProgressResponse,
     SessionListResponse,
     SessionSummary,
+    StartResponse,
     StartRequest,
 )
 
@@ -40,8 +39,8 @@ router = APIRouter(prefix="/api/learn")
 
 # One turn at a time per session. seedagent keeps a session's conversation in a file inside its
 # workspace, and two turns appending to it at once would interleave (or duplicate) messages, so this
-# is about correctness, not throughput -- different sessions still run in parallel, the whole point of
-# the keyed-sessions work. Per-process: see the multi-instance note in TODO.md.
+# is about correctness, not throughput -- different sessions still run in parallel. Per-process: see
+# the multi-instance note in TODO.md.
 _turn_locks: dict[str, threading.Lock] = {}
 _turn_locks_guard = threading.Lock()
 
@@ -86,25 +85,6 @@ async def turn_progress(turn_id: str, user: User | None = Depends(optional_user)
     return ProgressResponse(steps=snap["steps"], done=snap["done"])
 
 
-@router.post("/clarify", response_model=ClarifyResponse)
-async def clarify(body: ClarifyRequest, user: User = Depends(current_user)) -> ClarifyResponse:
-    """Called before any session exists (no workspace, no seedagent project -- see agent.clarify's
-    docstring): decides whether the agent needs to ask one more question before a roadmap could be
-    designed well. The frontend keeps asking this, growing `history` itself, until ready is true,
-    then calls /start with the same objective and history.
-
-    Needs a signed-in learner even though it creates nothing: it costs a model call, so leaving it
-    open would let anyone spend the operator's budget anonymously."""
-    objective = body.objective.strip()
-    if not objective:
-        raise HTTPException(400, "objective must not be empty")
-    history = [{"question": t.question, "answer": t.answer} for t in body.history]
-    result = await run_in_threadpool(agent.clarify, objective, history)
-    if result["ready"]:
-        return ClarifyResponse(ready=True)
-    return ClarifyResponse(ready=False, question=result["question"])
-
-
 @router.get("", response_model=SessionListResponse)
 async def list_sessions(user: User = Depends(current_user)) -> SessionListResponse:
     """The learner's own sessions, newest first -- what the frontend uses to resume after a reload
@@ -118,11 +98,22 @@ async def list_sessions(user: User = Depends(current_user)) -> SessionListRespon
     )
 
 
-@router.post("/start", response_model=PageResponse)
-async def start(body: StartRequest, user: User = Depends(current_user)) -> PageResponse:
+@router.post("/start", response_model=StartResponse)
+async def start(body: StartRequest, user: User = Depends(current_user)) -> StartResponse:
+    """agent.clarify runs first, deterministically, every single call (no session, no workspace --
+    see its own docstring): if it still needs one more question, nothing is created and the question
+    comes straight back, so a retry after any later failure just calls /start again with the same
+    objective and `history` (this answer included) -- agent.clarify sees its own answer already
+    there and goes straight on to the roadmap, instead of the frontend having to remember across two
+    separate endpoints whether this objective was already clarified."""
     objective = body.objective.strip()
     if not objective:
         raise HTTPException(400, "objective must not be empty")
+    history_pairs = [{"question": t.question, "answer": t.answer} for t in body.history]
+    clarify_result = await run_in_threadpool(agent.clarify, objective, history_pairs)
+    if not clarify_result["ready"]:
+        return StartResponse(ready=False, question=clarify_result["question"])
+
     session_id = store.new_session_id()
     # The row is created before the turn runs, so the session is owned from the moment it exists --
     # an interrupted /start leaves an owned, resumable session rather than an orphan directory.
@@ -156,7 +147,7 @@ async def start(body: StartRequest, user: User = Depends(current_user)) -> PageR
             list(result.exercises),
         )
     await run_in_threadpool(store.save_page, session_id, page, body.turn_id or None)
-    return PageResponse(session_id=session_id, page=_public(page))
+    return StartResponse(ready=True, session_id=session_id, page=_public(page))
 
 
 @router.get("/{session_id}", response_model=PageResponse)

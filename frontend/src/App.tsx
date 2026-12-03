@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import {
   ApiError,
   GITHUB_LOGIN_URL,
-  clarify,
   getExercise,
   getMe,
   getRoadmap,
@@ -113,14 +112,13 @@ function App() {
   );
   const [page, setPage] = useState<Page | null>(null);
   const [objective, setObjective] = useState("");
-  // Two separate busy states, because the two kinds of wait need different screens. `running` is a
-  // *registered* turn (POST /start or /action): app/progress.py has an entry for it, so the activity
-  // feed has something to poll. `clarifying` is the pre-session /clarify round-trip, which registers no
-  // turn -- polling it would hammer an unknown turn id and show an empty feed, so it gets a plain
-  // spinner instead. Together they mean "something is happening" (and gate the buttons).
+  // A *registered* turn (POST /start or /action): app/progress.py has an entry for it once the
+  // backend actually starts one, so the activity feed has something to poll. A /start call that
+  // agent.clarify turns back with another question never registers one -- it is a single quick
+  // model call, done well before the feed would show anything beyond its own "Getting started…"
+  // placeholder -- so one flag covers both cases; it just means "the request is in flight".
   const [running, setRunning] = useState(false);
-  const [clarifying, setClarifying] = useState(false);
-  const busy = running || clarifying;
+  const busy = running;
   const [error, setError] = useState<string | null>(null);
   const [resuming, setResuming] = useState(sessionId !== null);
   const [currentCode, setCurrentCode] = useState<{ exerciseId: string; fileName: string; code: string } | null>(
@@ -148,8 +146,11 @@ function App() {
     if (page) setExerciseIndex((previous) => indexRoadmap(page, previous));
   }, [page]);
 
-  // Pre-session clarification: a lightweight back-and-forth (no project/session exists yet) that
-  // happens before the first roadmap is designed, for an objective that's genuinely ambiguous.
+  // Pre-session clarification: agent.clarify runs inside every /start call (routes.py), before any
+  // session or turn exists, for an objective that's genuinely ambiguous. `clarifyHistory` is just the
+  // accumulated Q&A this objective has collected so far -- sent back on every subsequent /start call
+  // (a retry after a failure included) so the backend can decide fresh each time whether it still
+  // needs another answer or can go straight to the roadmap. Nothing else to track client-side.
   const [clarifyHistory, setClarifyHistory] = useState<ClarifyTurn[]>([]);
   const [clarifyQuestion, setClarifyQuestion] = useState<string | null>(null);
 
@@ -294,38 +295,29 @@ function App() {
     return { screen: "project", sessionId: id };
   }
 
-  async function proceed(obj: string, history: ClarifyTurn[], turn: string, needsClarify: boolean) {
-    // The clarify call is skipped entirely once a question has been asked and answered: the learner's
-    // answer is carried in `history`, which the roadmap turn reads (routes.py), and re-asking would
-    // spend a whole extra model round-trip only to be told what we already know.
-    if (needsClarify) {
-      setClarifying(true);
-      try {
-        const res = await clarify(obj, history);
-        if (!res.ready) {
-          // A question for the learner: stop here and let the clarify screen render (the caller shows it
-          // from clarifyQuestion). No turn was started, so no feed was ever mounted.
-          setClarifyQuestion(res.question);
-          return;
-        }
-        setClarifyQuestion(null);
-      } finally {
-        setClarifying(false);
-      }
-    }
-    // Set *before* the request goes out, so the feed is mounted while the turn actually runs. The id is
-    // the one /start is being called with, which is the turn progress.start records server-side.
+  async function proceed(obj: string, history: ClarifyTurn[], turn: string) {
+    // Set *before* the request goes out, so the feed is mounted while the request is in flight --
+    // agent.clarify runs first inside /start (routes.py) and may turn it back with another question
+    // (ready=false, no session/turn was ever created) before the roadmap turn itself gets a chance to
+    // run. Either way this is the one request this screen is waiting on.
     setTurnId(turn);
     setRunning(true);
     try {
-      const started = await startSession(obj, history, turn);
-      localStorage.setItem(SESSION_STORAGE_KEY, started.session_id);
-      setSessionId(started.session_id);
-      setPage(started.page);
+      const result = await startSession(obj, history, turn);
+      if (!result.ready) {
+        // clarifyHistory already has every answer given so far; the next /start call (handleClarifyAnswer)
+        // sends it back with this new one appended, and agent.clarify decides fresh whether that's enough.
+        setClarifyQuestion(result.question);
+        return;
+      }
+      setClarifyQuestion(null);
+      localStorage.setItem(SESSION_STORAGE_KEY, result.session_id);
+      setSessionId(result.session_id);
+      setPage(result.page);
       setCurrentCode(null);
       // A new project starts on its roadmap, and the URL says so -- so a reload lands there rather
       // than on a bare /projects.
-      const next = routeForPage(started.page, started.session_id);
+      const next = routeForPage(result.page, result.session_id);
       navigate(next, true);
       setRoute(next);
     } finally {
@@ -335,13 +327,15 @@ function App() {
 
   async function handleStart(e: React.FormEvent) {
     e.preventDefault();
-    if (!objective.trim() || busy) return;
+    const obj = objective.trim();
+    if (!obj || busy) return;
     setError(null);
-    setClarifyHistory([]);
     try {
       // The id is minted per attempt and handed straight to /start -- it is not shown until that call is
-      // issued, so the feed can never be pointed at a turn that does not exist (see proceed).
-      await proceed(objective.trim(), [], newTurnId(), true);
+      // issued, so the feed can never be pointed at a turn that does not exist (see proceed). clarifyHistory
+      // is whatever this objective has already collected -- empty on a first submission, or carrying prior
+      // answers on a retry after a failure (see handleClarifyAnswer).
+      await proceed(obj, clarifyHistory, newTurnId());
     } catch (err) {
       setError(messageFor(err));
     }
@@ -352,14 +346,8 @@ function App() {
     setError(null);
     const history = [...clarifyHistory, { question: clarifyQuestion, answer }];
     setClarifyHistory(history);
-    // Clear it now, not only on the success path inside proceed() (which this call skips via
-    // needsClarify=false): otherwise a failed /start fell back to the blank-form branch below with
-    // clarifyQuestion still set to this same text, so the exact same question reappeared on screen --
-    // answering it again just re-asked it, forever, instead of surfacing the real error.
-    setClarifyQuestion(null);
     try {
-      // No further clarify call: the answer is in `history`, which /start passes to the roadmap turn.
-      await proceed(objective.trim(), history, newTurnId(), false);
+      await proceed(objective.trim(), history, newTurnId());
     } catch (err) {
       setError(messageFor(err));
     }
@@ -609,20 +597,16 @@ function App() {
         : "Building your tailored project";
 
   if (!sessionId || !page) {
-    // The first turn is two waits (clarify, then /start), and they get different screens. `running` is
-    // the /start turn, which app/progress.py has registered, so the feed has steps to poll -- and it is
-    // shown for as long as that request is in flight, which is the longest wait in the app. `clarifying`
-    // registers no turn, so polling there would hit an unknown id and show an empty feed: it gets a
-    // plain spinner instead.
+    // One request, /start, covers both an agent.clarify-only reply (fast: no turn was registered,
+    // so the feed just shows its own "Getting started…" placeholder for a moment) and the full
+    // roadmap turn (slow: the feed has real steps to poll, from app/progress.py). Either way
+    // `running` is the one flag for "a /start request is in flight".
     if (running) {
       return (
         <div className="shell shell-centered">
           <ActivityFeed turnId={turnId} active={running} />
         </div>
       );
-    }
-    if (clarifying) {
-      return <div className="shell shell-centered">Thinking…</div>;
     }
     return (
       <div className="shell shell-centered">

@@ -584,7 +584,7 @@ def test_progress_feed_is_reported_for_a_live_turn(client, as_user):
 
 def test_openapi_covers_every_endpoint(client):
     paths = client.app.openapi()["paths"]
-    for path in ["/api/learn/clarify", "/api/learn/start", "/api/learn/{session_id}",
+    for path in ["/api/learn/start", "/api/learn/{session_id}",
                  "/api/learn/{session_id}/action", "/api/learn/{session_id}/ask",
                  "/api/learn/progress/{turn_id}", "/api/learn",
                  "/api/auth/me", "/api/auth/logout", "/api/auth/github/login",
