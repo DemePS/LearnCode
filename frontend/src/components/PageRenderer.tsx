@@ -39,7 +39,6 @@ function renderBlock(
   submitting: boolean,
   onCodeChange: OnCodeChange,
   index: ExerciseIndex,
-  draft?: string | null,
 ) {
   switch (block.type) {
     case "markdown":
@@ -58,7 +57,7 @@ function renderBlock(
           key={`code-${codeBlock.exercise_id}`}
           fallback={<div className="block block-code-editor-loading">Loading editor…</div>}
         >
-          <CodeEditor block={codeBlock} draft={draft} onAction={onAction} submitting={submitting}
+          <CodeEditor block={codeBlock} draft={codeBlock.draft} onAction={onAction} submitting={submitting}
                       onCodeChange={onCodeChange} />
         </Suspense>
       );
@@ -114,7 +113,7 @@ export function PageRenderer({
       <h1>{page.title}</h1>
       {page.subtitle && <p className="page-subtitle">{page.subtitle}</p>}
       {dedupeCodeEditors(page.blocks).map((block, i) =>
-        renderBlock(block, i, onAction, submitting, onCodeChange, index, page.draft))}
+        renderBlock(block, i, onAction, submitting, onCodeChange, index))}
     </div>
   );
 }

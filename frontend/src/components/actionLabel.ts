@@ -1,4 +1,4 @@
-import type { Page, RoadmapBlock } from "../../types";
+import type { Page, RoadmapBlock } from "../types";
 
 /** Remembers the roadmap's exercises by the action that opens them.
  *
