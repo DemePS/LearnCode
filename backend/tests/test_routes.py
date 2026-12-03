@@ -183,6 +183,37 @@ def test_the_read_paths_are_private_and_404_on_nothing(client, as_user, monkeypa
     assert client.get(f"/api/learn/{sid}/exercises/ex1").status_code == 404
 
 
+def test_download_zips_the_workspace_but_skips_git_and_is_private(client, as_user, monkeypatch):
+    """The "run this locally" feature's file-transfer half: a learner gets back whatever is
+    actually in their workspace, a cloned exercise repo's .git history excluded, and nobody else's."""
+    import io
+    import zipfile
+
+    as_user()
+    monkeypatch.setattr(agent, "_grounding_note", lambda ui: None)
+    sid = client.post("/api/learn/start",
+                      json={"objective": "learn FastAPI", "history": []}).json()["session_id"]
+
+    workspace = store.workspace_for(sid)
+    (workspace / "main.py").write_text("print('hello')")
+    (workspace / ".git").mkdir()
+    (workspace / ".git" / "HEAD").write_text("ref: refs/heads/main")
+
+    response = client.get(f"/api/learn/{sid}/download")
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "application/zip"
+
+    zf = zipfile.ZipFile(io.BytesIO(response.content))
+    names = zf.namelist()
+    assert "main.py" in names
+    assert zf.read("main.py") == b"print('hello')"
+    assert not any(n.startswith(".git") for n in names)
+
+    as_user(login="bob", github_id=2)
+    assert client.get(f"/api/learn/{sid}/download").status_code == 404
+    assert client.get("/api/learn/not-a-real-session/download").status_code == 404
+
+
 def test_submitting_code_is_recorded_in_the_stored_exercise(client, as_user, monkeypatch):
     as_user()
     monkeypatch.setattr(agent, "_grounding_note", lambda ui: None)

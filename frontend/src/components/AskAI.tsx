@@ -10,6 +10,13 @@ interface Exchange {
 
 const HINT_QUESTION = "Can you give me a hint for what I'm currently working on, without giving away the full solution?";
 
+const RUN_LOCALLY_QUESTION =
+  "I want to run this project for real, on my own machine, outside this app (some exercises -- " +
+  "anything GPU-bound especially -- can't run here at all). I can download a zip of my current " +
+  "project files using the download link next to this question. Based on what's actually in this " +
+  "project, give me exact, copy-pasteable instructions: what to install, any environment setup " +
+  "needed, and the precise commands to run it.";
+
 /** A floating help widget, present on every page once a session exists. Unlike the normal
  * action/page flow, asking a question (or a hint) never replaces the page on screen -- it answers
  * in its own panel, so an in-progress code editor's unsaved edits are never at risk. Sends along
@@ -89,6 +96,20 @@ export function AskAI({
             >
               Give me a hint
             </button>
+            <button
+              className="btn btn-secondary ask-ai-run-locally"
+              disabled={asking}
+              onClick={() => send(RUN_LOCALLY_QUESTION)}
+            >
+              How do I run this locally?
+            </button>
+            <a
+              className="btn btn-secondary ask-ai-download"
+              href={`/api/learn/${sessionId}/download`}
+              download
+            >
+              Download project
+            </a>
           </div>
           <form
             className="ask-ai-input-row"

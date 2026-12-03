@@ -967,6 +967,7 @@ main {
 
 .ask-ai-input-row {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   padding: 10px 14px;
   border-top: 1px solid var(--border);
@@ -988,8 +989,12 @@ main {
   font-size: 0.85rem;
 }
 
-.ask-ai-hint {
-  width: 100%;
+.ask-ai-hint,
+.ask-ai-run-locally,
+.ask-ai-download {
+  flex: 1 1 0;
+  text-align: center;
+  white-space: nowrap;
 }
 
 /* The full-screen "a turn is running" view (components/ActivityFeed.tsx). It takes over the page for

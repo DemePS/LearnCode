@@ -8,10 +8,12 @@ else's session answers 404 rather than 403 so the API never confirms that an id 
 
 from __future__ import annotations
 
+import io
 import json
 import threading
+import zipfile
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
@@ -299,6 +301,32 @@ async def delete_session(session_id: str, user: User = Depends(current_user)) ->
     if not await run_in_threadpool(store.delete_session, session_id):
         raise HTTPException(404, "No such session")
     return {"ok": True}
+
+
+@router.get("/{session_id}/download")
+async def download_session(session_id: str, user: User = Depends(current_user)) -> Response:
+    """Zip the session's workspace so a learner can take the project to their own machine -- the
+    backend never executes their code itself (some exercises, e.g. anything GPU-bound, can't run
+    here at all). Paired with the "Run locally" preset in AskAI, which explains the setup/run
+    commands for whatever's actually in the project; this endpoint is just the file transfer half.
+
+    .git directories are skipped: an exercise that clones a real upstream repo can carry a large
+    history that isn't needed to run the project, only the working tree is."""
+    _own_session(session_id, user)
+    workspace = store.workspace_for_check(session_id)
+    if not workspace.is_dir():
+        raise HTTPException(404, "No such session")
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        for path in workspace.rglob("*"):
+            if path.is_dir() or ".git" in path.relative_to(workspace).parts:
+                continue
+            zf.write(path, path.relative_to(workspace))
+    return Response(
+        content=buf.getvalue(),
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{session_id}.zip"'},
+    )
 
 
 @router.post("/{session_id}/ask", response_model=AskResponse)
