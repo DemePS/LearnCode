@@ -22,9 +22,12 @@ services:
     ports:
       - "80:80"
       - "443:443"
+    volumes:
+      - caddy_data:/data
     depends_on:
       - backend
     restart: unless-stopped
 
 volumes:
   learncode_data:
+  caddy_data:
