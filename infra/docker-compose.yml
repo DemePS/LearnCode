@@ -1,8 +1,8 @@
 services:
   backend:
     build:
-      context: ..
-      dockerfile: backend/Dockerfile
+      context: ../backend
+      dockerfile: Dockerfile
     environment:
       LEARNCODE_AUTH: ${LEARNCODE_AUTH:-}
       LEARNCODE_DATABASE_URL: ${LEARNCODE_DATABASE_URL}
