@@ -22,6 +22,61 @@ import { QuestionPrompt } from "./components/QuestionPrompt";
 import { navigate, routeForPath, type Route } from "./routes";
 import type { ClarifyTurn, CodeEditorBlock, Me, Page } from "./types";
 
+/** The four steps on the pre-sign-in intro screen: an icon (plain inline SVG -- no image asset or
+ * icon library, since nothing here is a screenshot of the real product), a title and the body text.
+ * Module scope because the content is static; recreating it on every render would buy nothing. */
+const INTRO_STEPS: { icon: JSX.Element; title: string; text: string }[] = [
+  {
+    icon: (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
+          strokeLinecap="round" strokeLinejoin="round">
+        <path d="M21 12c0 4.42-4.03 8-9 8-1.08 0-2.11-.17-3.06-.48L4 21l1.07-3.2C3.78 16.5 3 14.33 3 12c0-4.42 4.03-8 9-8s9 3.58 9 8Z" />
+      </svg>
+    ),
+    title: "Tell it what you want to build",
+    text: 'One sentence is enough -- "I want to learn AI engineering with Python", "I want to learn '
+      + 'data engineering on AWS", "I want to learn quantum computing with Rust". It may ask one '
+      + "quick question first, including your experience level, so the project matches where you "
+      + "are.",
+  },
+  {
+    icon: (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
+          strokeLinecap="round" strokeLinejoin="round">
+        <path d="M9 6h11M9 12h11M9 18h11" />
+        <path d="m4 6 1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2" />
+      </svg>
+    ),
+    title: "An agent designs a real project, broken into exercises",
+    text: "Each one is a hands-on coding task, grounded in real GitHub repositories rather than an "
+      + "invented toy example.",
+  },
+  {
+    icon: (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
+          strokeLinecap="round" strokeLinejoin="round">
+        <path d="m8 9-4 3 4 3m8-6 4 3-4 3" />
+        <path d="m10.5 16 1.5 1.5L15 14" />
+      </svg>
+    ),
+    title: "You write the code, it gives you feedback",
+    text: "Submit your attempt and get feedback on what to fix, exercise by exercise, until the "
+      + "project is done.",
+  },
+  {
+    icon: (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
+          strokeLinecap="round" strokeLinejoin="round">
+        <path d="M12 3v12m0 0 4-4m-4 4-4-4" />
+        <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+      </svg>
+    ),
+    title: "Run it for real",
+    text: "Download the project at any point and run it on your own machine -- useful for anything "
+      + "the server can't run for you, like GPU-bound work.",
+  },
+];
+
 const SESSION_STORAGE_KEY = "learncode.session_id";
 // Reserved action id the frontend's own "Back to roadmap" button always sends, regardless of what
 // action ids the agent invented for its own buttons on the current page (see PAGE_SYSTEM_PROMPT).
@@ -49,6 +104,10 @@ function App() {
   // app) are decided from it, so nothing else may render before it resolves.
   const [me, setMe] = useState<Me | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
+  // Shown once, before the sign-in screen, so a learner knows what they are signing in to -- not
+  // persisted: it costs one click and a returning signed-out learner seeing it again is not a cost
+  // worth adding localStorage state for.
+  const [introSeen, setIntroSeen] = useState(false);
   const [sessionId, setSessionId] = useState<string | null>(() =>
     localStorage.getItem(SESSION_STORAGE_KEY),
   );
@@ -404,6 +463,36 @@ function App() {
 
   if (!authChecked) {
     return <div className="shell shell-centered">Loading…</div>;
+  }
+
+  if (!me && !introSeen) {
+    return (
+      <div className="shell shell-centered shell-intro">
+        <div className="intro-orb intro-orb-a" aria-hidden="true" />
+        <div className="intro-orb intro-orb-b" aria-hidden="true" />
+        <a className="intro-credit" href="https://www.flickr.com/photos/151415985@N06/36819065315"
+           target="_blank" rel="noreferrer">
+          Photo by Wallboat (CC0)
+        </a>
+        <div className="signin intro">
+          <h1>LearnCode</h1>
+          <p>Here's how it works, before you sign in:</p>
+          <ul className="intro-steps">
+            {INTRO_STEPS.map((step) => (
+              <li key={step.title}>
+                <span className="intro-icon" aria-hidden="true">{step.icon}</span>
+                <span>
+                  <strong>{step.title}.</strong> {step.text}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <button className="btn btn-primary" onClick={() => setIntroSeen(true)}>
+            Get started
+          </button>
+        </div>
+      </div>
+    );
   }
 
   if (!me) {

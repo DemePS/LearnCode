@@ -187,6 +187,179 @@ main {
   text-decoration: none;
 }
 
+/* The pre-sign-in hero: a couple of soft, slowly-drifting colour fields rather than the flat single
+ * background every other screen uses -- the one screen worth the extra visual weight, since it is
+ * the first thing anyone sees. */
+.shell-intro {
+  position: relative;
+  overflow: hidden;
+  background:
+    linear-gradient(rgba(6, 8, 12, 0.82), rgba(6, 8, 12, 0.93)),
+    url("/intro-hero.webp") center / cover no-repeat,
+    var(--bg);
+}
+
+/* CC0 (no attribution required), credited anyway -- it is someone else's photo, not ours. */
+.intro-credit {
+  position: absolute;
+  z-index: 1;
+  right: 10px;
+  bottom: 6px;
+  font-size: 0.68rem;
+  color: rgba(255, 255, 255, 0.35);
+  text-decoration: none;
+}
+
+.intro-credit:hover {
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.intro-orb {
+  position: absolute;
+  z-index: 0;
+  width: 46vw;
+  height: 46vw;
+  max-width: 620px;
+  max-height: 620px;
+  border-radius: 50%;
+  filter: blur(90px);
+  opacity: 0.35;
+  animation: intro-orb-drift 16s ease-in-out infinite;
+}
+
+.intro-orb-a {
+  top: -10%;
+  left: -8%;
+  background: radial-gradient(circle, var(--accent), transparent 70%);
+}
+
+.intro-orb-b {
+  bottom: -14%;
+  right: -10%;
+  background: radial-gradient(circle, #a855f7, transparent 70%);
+  animation-delay: -8s;
+}
+
+@keyframes intro-orb-drift {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  50% { transform: translate(4%, 3%) scale(1.08); }
+}
+
+/* The intro is read top to bottom, unlike the centered sign-in pitch, and has more to fit. */
+.signin.intro {
+  position: relative;
+  z-index: 1;
+  max-width: 560px;
+  text-align: left;
+  padding: 36px 40px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(6px);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
+  animation: intro-card-in 0.5s ease both;
+}
+
+.signin.intro h1 {
+  font-size: 2.1rem;
+  background: linear-gradient(90deg, var(--text), var(--accent));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  width: fit-content;
+}
+
+.signin.intro p {
+  text-align: center;
+}
+
+.intro-steps {
+  margin: 0 0 24px;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+}
+
+.intro-steps li {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  margin-bottom: 18px;
+  opacity: 0;
+  animation: intro-step-in 0.5s ease both;
+}
+
+.intro-steps li:nth-child(1) { animation-delay: 0.05s; }
+.intro-steps li:nth-child(2) { animation-delay: 0.15s; }
+.intro-steps li:nth-child(3) { animation-delay: 0.25s; }
+.intro-steps li:nth-child(4) { animation-delay: 0.35s; }
+
+.intro-steps strong {
+  color: var(--text);
+}
+
+.intro-icon {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: rgba(91, 140, 255, 0.15);
+  color: var(--accent);
+  animation: intro-icon-pulse 3s ease-in-out infinite;
+}
+
+.intro-steps li:nth-child(2) .intro-icon { animation-delay: 0.4s; }
+.intro-steps li:nth-child(3) .intro-icon { animation-delay: 0.8s; }
+.intro-steps li:nth-child(4) .intro-icon { animation-delay: 1.2s; }
+
+.intro-icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.signin.intro .btn {
+  display: block;
+  width: 100%;
+  background: linear-gradient(90deg, var(--accent), #a855f7);
+  font-weight: 600;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.signin.intro .btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 24px rgba(91, 140, 255, 0.35);
+}
+
+@keyframes intro-card-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes intro-step-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes intro-icon-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.12); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .signin.intro,
+  .intro-steps li,
+  .intro-icon {
+    animation: none;
+    opacity: 1;
+  }
+  .intro-orb {
+    animation: none;
+  }
+}
+
 .user {
   display: flex;
   align-items: center;
