@@ -5,9 +5,14 @@ variable "aws_region" {
 }
 
 variable "instance_type" {
-  description = "EC2 instance type for the app server"
-  type        = string
-  default     = "t3.micro"
+  description = <<-EOT
+    EC2 instance type for the app server. t3.micro (1GiB) cannot build the frontend image: Vite's
+    minification pass over Monaco's bundled language data needs on the order of 2GiB by itself, on
+    top of whatever the backend's build (uv sync) and the OS/Docker daemon are using at the same
+    time. t3.medium (4GiB) gives that headroom without needing swap or build-order tricks.
+  EOT
+  type    = string
+  default = "t3.medium"
 }
 
 variable "github_client_id" {
