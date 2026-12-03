@@ -144,7 +144,7 @@ def test_successful_login_stores_an_unreadable_token(app_module, github):
         me = client.get("/api/auth/me")
         assert me.status_code == 200
         assert me.json() == {"login": "alice", "name": "Alice",
-                             "avatar_url": "https://example.test/a.png"}
+                             "avatar_url": "https://example.test/a.png", "is_admin": False}
 
     # The exchange is a POST carrying the code, and it uses the client secret -- server-side, which is
     # why the token can stay server-side too.

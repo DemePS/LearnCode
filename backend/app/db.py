@@ -16,6 +16,7 @@ from pathlib import Path
 
 from sqlalchemy import (
     JSON,
+    Boolean,
     DateTime,
     ForeignKey,
     Index,
@@ -58,6 +59,10 @@ class User(Base):
     token_encrypted: Mapped[str | None] = mapped_column(String(2048))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime)
+    # The source of truth for who can reach /api/admin/*. LEARNCODE_BOOTSTRAP_ADMIN_LOGIN (see
+    # auth.py's github_callback) is only how the first row gets this set to True -- granting or
+    # revoking it afterwards is a row update, not an env var.
+    is_admin: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
 
 class AuthSession(Base):

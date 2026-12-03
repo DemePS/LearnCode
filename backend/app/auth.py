@@ -20,8 +20,8 @@ from datetime import datetime, timedelta, timezone
 
 import httpx
 from cryptography.fernet import Fernet, InvalidToken
-from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import RedirectResponse
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.responses import JSONResponse, RedirectResponse
 from sqlalchemy import select
 
 from . import db
@@ -129,6 +129,7 @@ class User:
         self.login = row.login
         self.name = row.name
         self.avatar_url = row.avatar_url
+        self.is_admin = row.is_admin
 
     def token(self) -> str | None:
         return decrypt_token(self._row.token_encrypted)
@@ -171,6 +172,17 @@ def current_user(request: Request) -> User:
         if user is None:
             raise HTTPException(401, "Not signed in")
         return User(user)
+
+
+def require_admin(user: User = Depends(current_user)) -> User:
+    """FastAPI dependency: the caller, or 403 if they are not an admin.
+
+    Built on current_user (not a separate cookie check), so an admin route still 401s a signed-out
+    caller rather than a misleading 403 -- "not an admin" and "not signed in at all" are different
+    facts, and current_user already tells them apart."""
+    if not user.is_admin:
+        raise HTTPException(403, "Admin access required")
+    return user
 
 
 def optional_user(request: Request) -> User | None:
@@ -265,6 +277,12 @@ async def github_callback(request: Request, code: str = "", state: str = "") -> 
         row.avatar_url = profile.get("avatar_url")
         row.token_encrypted = encrypt_token(token)
         row.last_login_at = now
+        # One-time bootstrap: the only way an is_admin row ever starts out True. Checked on every
+        # login (not just creation) so setting the env var after someone's first sign-in still works,
+        # and left in place indefinitely -- it is a no-op once the row already matches.
+        bootstrap_login = _env("LEARNCODE_BOOTSTRAP_ADMIN_LOGIN")
+        if bootstrap_login and login == bootstrap_login:
+            row.is_admin = True
         s.commit()
         user_id = row.id
 
@@ -289,9 +307,11 @@ async def github_callback(request: Request, code: str = "", state: str = "") -> 
 
 
 @router.post("/logout")
-async def logout(request: Request) -> dict[str, bool]:
-    """Drop the server-side session. Deleting the row (not just the cookie) is the part that matters:
-    the cookie is useless on its own, but leaving the row would leave a working credential behind."""
+async def logout(request: Request) -> Response:
+    """Drop the server-side session, and the cookie that points to it. Deleting the row (not just the
+    cookie) is the part that matters -- the cookie is useless on its own, but leaving the row would
+    leave a working credential behind -- and clearing the cookie too means the browser's next request
+    can't resurrect a 401 from a value that no longer resolves to anything."""
     raw = request.cookies.get(COOKIE_NAME)
     if raw:
         with db.session_scope() as s:
@@ -299,10 +319,17 @@ async def logout(request: Request) -> dict[str, bool]:
             if row is not None:
                 s.delete(row)
                 s.commit()
-    return {"ok": True}
+    response = JSONResponse({"ok": True})
+    response.delete_cookie(COOKIE_NAME)
+    return response
 
 
 @router.get("/me")
-async def me(user: User = Depends(current_user)) -> dict[str, str | None]:
+async def me(user: User = Depends(current_user)) -> dict[str, str | bool | None]:
     """Who the browser is signed in as, or 401. Never includes the token (module docstring)."""
-    return {"login": user.login, "name": user.name, "avatar_url": user.avatar_url}
+    return {
+        "login": user.login,
+        "name": user.name,
+        "avatar_url": user.avatar_url,
+        "is_admin": user.is_admin,
+    }

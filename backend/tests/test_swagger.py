@@ -42,7 +42,7 @@ def client(database, data_dir, monkeypatch):
 
     def override():
         return auth.User(SimpleNamespace(id=user_id, login="alice", name=None,
-                                         avatar_url=None, token_encrypted=None))
+                                         avatar_url=None, token_encrypted=None, is_admin=False))
 
     app = main.app
     app.dependency_overrides[auth.current_user] = override

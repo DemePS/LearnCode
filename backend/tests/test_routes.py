@@ -62,7 +62,7 @@ def as_user(client, database):
             # The real wrapper, around the row: the wrapper is what hides the token from the routes,
             # so overriding with anything else would test a different contract.
             return auth.User(SimpleNamespace(id=user_id, login=login, name=None,
-                                             avatar_url=None, token_encrypted=None))
+                                             avatar_url=None, token_encrypted=None, is_admin=False))
 
         client.app.dependency_overrides[auth.current_user] = override
         # /progress/{turn_id} takes optional_user, not current_user (it must not 401 a casual poll), so a
