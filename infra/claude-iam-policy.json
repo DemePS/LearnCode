@@ -82,6 +82,7 @@
         "iam:AttachRolePolicy",
         "iam:DetachRolePolicy",
         "iam:TagRole",
+        "iam:UpdateAssumeRolePolicy",
         "iam:CreateInstanceProfile",
         "iam:DeleteInstanceProfile",
         "iam:AddRoleToInstanceProfile",
@@ -91,6 +92,23 @@
         "arn:aws:iam::922748618963:role/learncode-*",
         "arn:aws:iam::922748618963:instance-profile/learncode-*"
       ]
+    },
+    {
+      "Sid": "IAMUserForDeployCredentials",
+      "Effect": "Allow",
+      "Action": [
+        "iam:CreateUser",
+        "iam:DeleteUser",
+        "iam:TagUser",
+        "iam:CreateAccessKey",
+        "iam:DeleteAccessKey",
+        "iam:ListAccessKeys",
+        "iam:PutUserPolicy",
+        "iam:DeleteUserPolicy",
+        "iam:GetUser",
+        "iam:GetUserPolicy"
+      ],
+      "Resource": "arn:aws:iam::922748618963:user/learncode-*"
     },
     {
       "Sid": "PassRoleToEC2",
