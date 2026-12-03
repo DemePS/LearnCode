@@ -102,6 +102,18 @@
       }
     },
     {
+      "Sid": "GitHubActionsOIDCTrust",
+      "Effect": "Allow",
+      "Action": [
+        "iam:CreateOpenIDConnectProvider",
+        "iam:DeleteOpenIDConnectProvider",
+        "iam:GetOpenIDConnectProvider",
+        "iam:TagOpenIDConnectProvider",
+        "iam:UpdateOpenIDConnectProviderThumbprint"
+      ],
+      "Resource": "arn:aws:iam::922748618963:oidc-provider/token.actions.githubusercontent.com"
+    },
+    {
       "Sid": "RDSManage",
       "Effect": "Allow",
       "Action": [
