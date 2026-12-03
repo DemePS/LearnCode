@@ -178,6 +178,13 @@ resource "aws_instance" "app" {
   user_data = <<-EOF
     #!/bin/bash
     set -euxo pipefail
+    # t3.micro has 1GiB RAM, which the frontend's Docker build (it bundles Monaco) can exceed on its
+    # own; swap trades a slower one-off build for not needing a bigger (costlier) instance type.
+    fallocate -l 2G /swapfile
+    chmod 600 /swapfile
+    mkswap /swapfile
+    swapon /swapfile
+    echo "/swapfile none swap sw 0 0" >> /etc/fstab
     apt-get update
     apt-get install -y ca-certificates curl gnupg unzip
     install -m 0755 -d /etc/apt/keyrings
