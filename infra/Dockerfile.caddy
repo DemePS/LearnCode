@@ -3,7 +3,9 @@ WORKDIR /app
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
 COPY frontend/ .
-RUN npm run build
+# Vite's esbuild/terser pass over Monaco's bundled language data can exceed V8's default heap
+# limit well before the instance's own memory (incl. swap) is actually exhausted.
+RUN NODE_OPTIONS=--max-old-space-size=2048 npm run build
 
 FROM caddy:2-alpine
 COPY infra/Caddyfile /etc/caddy/Caddyfile
