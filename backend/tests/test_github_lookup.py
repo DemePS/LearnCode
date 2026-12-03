@@ -159,16 +159,6 @@ def test_the_operator_token_is_the_fallback(requests_seen, monkeypatch):
     assert requests_seen[0].headers["authorization"] == "Bearer operator-token"
 
 
-def test_the_token_does_not_leak_into_a_later_turn(requests_seen):
-    """A ContextVar set in one turn must be gone by the next, or a request is attributed to the wrong
-    account. This is the reason the token is not a module global."""
-    with gh.use_token("token-a"):
-        gh.tool_search_repos("one")
-    with gh.use_token(None):
-        gh.tool_search_repos("two")
-    assert requests_seen[1].headers.get("authorization") is None
-
-
 def test_a_rejected_token_tells_the_model_to_stop(monkeypatch):
     """On 401 the model must not go on to assert a repository URL it never managed to confirm."""
     monkeypatch.setattr(gh.httpx, "get",

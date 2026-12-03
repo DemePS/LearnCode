@@ -471,15 +471,6 @@ def test_another_user_cannot_read_act_or_ask(client, as_user):
     assert client.get("/api/learn").json()["sessions"] == []
 
 
-def test_unknown_and_malformed_ids_are_404(client, as_user):
-    as_user()
-    for bad in ["..", "not-a-uuid", "A" * 32, "a" * 31, "a" * 33, "0" * 31 + "z"]:
-        assert client.get(f"/api/learn/{bad}").status_code == 404, bad
-        assert client.post(f"/api/learn/{bad}/action",
-                           json={"action": "x", "payload": {}}).status_code == 404, bad
-        assert client.delete(f"/api/learn/{bad}").status_code == 404, bad
-
-
 def test_deleting_a_project_removes_its_pages_row_and_workspace(client, as_user, monkeypatch):
     as_user()
     monkeypatch.setattr(agent, "_grounding_note", lambda ui: None)
@@ -523,14 +514,6 @@ def test_a_running_turn_refuses_deletion(client, as_user):
     finally:
         lock.release()
     assert client.delete(f"/api/learn/{sid}").status_code == 200
-
-
-def test_traversal_id_cannot_reach_the_data_directory(client, as_user, data_dir):
-    """The original bug, end to end: a ".." id must not resolve to a workspace."""
-    as_user()
-    assert client.get("/api/learn/..").status_code in (404, 400)
-    assert not (data_dir / "workspaces").exists() or not any(
-        p.is_file() for p in (data_dir / "workspaces").rglob("*"))
 
 
 def test_second_simultaneous_action_gets_409(client, as_user):

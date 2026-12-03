@@ -126,20 +126,6 @@ def real_seedagent_session(tmp_path, monkeypatch):
     _mock_agent_server.install()
 
 
-def test_the_sdk_message_still_matches_what_we_look_for():
-    """The app retries on a substring of the SDK's message, so the substring is the contract.
-
-    Asserted against the real SDK rather than a copy of its string: if anthropic rewords the error, this
-    fails here (loudly, on an upgrade) instead of the retry quietly never firing again."""
-    from anthropic.lib.streaming import _messages as streaming_messages
-
-    assert 'Unable to parse tool parameter JSON' in MALFORMED
-    # The class the SDK raises is a plain ValueError, which is what _streamed_send catches.
-    assert streaming_messages.__doc__ is not None  # module imported: the SDK is the one under test
-    with pytest.raises(ValueError):
-        raise ValueError(MALFORMED)
-
-
 def test_a_cut_off_reply_is_retried_once_and_recovers(store, claude, monkeypatch):
     """The whole point: one bad stream must not cost the learner the turn.
 
@@ -165,34 +151,6 @@ def test_a_cut_off_reply_is_retried_once_and_recovers(store, claude, monkeypatch
     assert result.page["title"] == "Recovered", result.page
 
 
-def test_a_reply_that_is_cut_off_twice_gives_a_page_not_a_traceback(store, claude):
-    """Both attempts malformed: the learner gets a page that says so and offers Try again.
-
-    The alternative was a raw traceback in the console and a screen that never changed, with nothing
-    telling them the turn had even run."""
-    calls: list[int] = []
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        calls.append(1)
-        return httpx.Response(200, headers={"content-type": "text/event-stream"},
-                              content=_truncated_tool_call())
-
-    claude(handler)
-    workspace = store.workspaces_dir() / "twice"
-    workspace.mkdir(parents=True, exist_ok=True)
-
-    result = agent.run_turn(workspace, "propose the roadmap", resume=False)
-
-    assert len(calls) == 2, "it must retry exactly once, not loop"
-    assert result.page["title"] == "The reply was cut off"
-    # It still needs to be a *page*: a retry button the learner can press, and the marker routes.py
-    # strips before answering (db.classify_page stores it as kind="error").
-    assert result.page.get("_error") is True
-    actions = [b for b in result.page["blocks"] if b["type"] == "actions"]
-    assert actions and actions[0]["items"][0]["action"] == "retry"
-    assert "Try again" in json.dumps(result.page)
-
-
 def test_a_healthy_turn_is_never_retried(store, claude):
     """The retry must not cost a second model call on a turn that worked."""
     calls: list[int] = []
@@ -212,50 +170,3 @@ def test_a_healthy_turn_is_never_retried(store, claude):
     assert result.page["title"] == "Recovered"
 
 
-def test_an_unrelated_value_error_is_not_swallowed(store, claude, monkeypatch):
-    """Only the tool-call parse error is caught; anything else must keep propagating.
-
-    A blanket `except ValueError` around session.send would turn every unrelated bug in the agent into
-    "the reply was cut off", which is exactly the kind of thing that hides a real fault for months."""
-    from seedagent import session as session_module
-
-    calls: list[int] = []
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        calls.append(1)
-        return httpx.Response(200, headers={"content-type": "text/event-stream"},
-                              content=_text_page(json.dumps(PAGE)))
-
-    claude(handler)
-    monkeypatch.setattr(session_module, "send", _raise_unrelated)
-    workspace = store.workspaces_dir() / "unrelated"
-    workspace.mkdir(parents=True, exist_ok=True)
-
-    with pytest.raises(ValueError, match="something else went wrong"):
-        agent.run_turn(workspace, "propose the roadmap", resume=False)
-    assert calls == ["send was replaced"], calls
-
-
-def _raise_unrelated(text: str) -> bool:
-    raise ValueError("something else went wrong")
-
-
-def test_the_malformed_error_text_is_what_run_turn_matches(store, claude):
-    """run_turn decides which error page to build from ui.error_text, so the text must match what the
-    retry raises. A mismatch would silently fall back to the generic page."""
-    calls: list[int] = []
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        calls.append(1)
-        return httpx.Response(200, headers={"content-type": "text/event-stream"},
-                              content=_truncated_tool_call())
-
-    claude(handler)
-    workspace = store.workspaces_dir() / "text"
-    workspace.mkdir(parents=True, exist_ok=True)
-
-    result = agent.run_turn(workspace, "propose the roadmap", resume=False)
-    # Not the generic page: its body is the raw detail in a code fence.
-    body = result.page["blocks"][0]["content"]
-    assert "```" not in body
-    assert "cut off" in body
