@@ -175,6 +175,14 @@ resource "aws_instance" "app" {
   vpc_security_group_ids = [aws_security_group.web.id]
   iam_instance_profile   = aws_iam_instance_profile.instance.name
 
+  # The AMI's 8GiB default filled up fast: each docker compose build leaves a layer cache behind
+  # (nothing here prunes it automatically), and a handful of redeploys was enough to hit 97% used.
+  # 30GiB is comfortable headroom rather than a tight fit that needs babysitting after every deploy.
+  root_block_device {
+    volume_size = 30
+    volume_type = "gp3"
+  }
+
   user_data = <<-EOF
     #!/bin/bash
     set -euxo pipefail
