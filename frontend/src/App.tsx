@@ -352,6 +352,11 @@ function App() {
     setError(null);
     const history = [...clarifyHistory, { question: clarifyQuestion, answer }];
     setClarifyHistory(history);
+    // Clear it now, not only on the success path inside proceed() (which this call skips via
+    // needsClarify=false): otherwise a failed /start fell back to the blank-form branch below with
+    // clarifyQuestion still set to this same text, so the exact same question reappeared on screen --
+    // answering it again just re-asked it, forever, instead of surfacing the real error.
+    setClarifyQuestion(null);
     try {
       // No further clarify call: the answer is in `history`, which /start passes to the roadmap turn.
       await proceed(objective.trim(), history, newTurnId(), false);
