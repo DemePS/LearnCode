@@ -2,6 +2,11 @@ FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim
 
 WORKDIR /app
 
+# git: needed both to install the seedagent dependency (a git+https source, below) and at runtime,
+# since the agent's own clone tool shells out to git to fetch the repos a learner's session explores.
+RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project
 
