@@ -5,7 +5,6 @@ on:
     branches: [main]
 
 permissions:
-  id-token: write   # required to mint the OIDC token that assumes the AWS role below
   contents: read
 
 jobs:
@@ -23,14 +22,14 @@ jobs:
     needs: test
     runs-on: ubuntu-latest
     steps:
-      - name: TEMP debug -- print the OIDC token's claims, not its signature
-        run: |
-          token=$(curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
-            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r .value)
-          echo "$token" | cut -d. -f2 | tr '_-' '/+' | base64 -d 2>/dev/null | jq '{aud, sub, repository, ref, event_name: .event_name}'
+      # A long-lived access key (GitHub secrets), not the OIDC role in infra/terraform/github_oidc.tf:
+      # that role hit GitHub's "immutable IDs" sub-claim format and applying the fix needs a
+      # terraform apply that is blocked for the moment. The OIDC provider and role are left in place
+      # in Terraform for a later switch back -- this is meant to be temporary.
       - uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: arn:aws:iam::922748618963:role/learncode-github-actions-deploy
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: eu-west-3
 
       - name: Pull latest code and rebuild on the instance
