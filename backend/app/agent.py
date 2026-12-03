@@ -170,6 +170,13 @@ Each Block is one of (the "type" field selects which):
   grounding (not just the repo), a quick `web_search` for the specific library/concept is worth its
   cost here (see the web_search rule below) -- a thin, generic exercise is a worse outcome than
   spending one of your few searches on it.
+  There is no second chance to add information mid-exercise -- the learner has only this block and the
+  editor, nothing else, until they submit -- so hold yourself to one of two bars before you finish it:
+  either `instructions` genuinely contains everything needed to complete the task (the concept, the
+  relevant API/syntax, the edge cases that matter), or, for anything you didn't fully explain yourself,
+  it names a specific real resource to learn it from -- a URL `web_search` actually returned this turn,
+  or a doc file/path you actually read in the cloned repository -- never a vague "look up how X works"
+  with nothing to look it up in, and never a resource you didn't verify exists.
   A real code editor. `starter_code` must be a genuine minimal skeleton for that exercise (imports,
   function/class signatures, a couple of TODO comments) in `language` -- never empty, never a full
   solution. `submit_action` is an action id of your choosing; the UI will send it back together with
