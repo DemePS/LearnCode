@@ -84,12 +84,7 @@ class LearnSession(Base):
     the authority on who owns it, so a request can no longer reach someone else's workspace just by
     guessing a directory name.
 
-    The row exists from the moment /start is first called -- before the roadmap turn has ever run, and
-    possibly before it ever will. `clarify_question` and `clarify_history` are where agent.clarify's
-    progress for this session lives while that's still undecided: the frontend never holds or resends
-    the growing Q&A list itself, it only ever carries this session's id back and forth. Both are left
-    null for a session that was never clarified (an older row, or one already past that stage) --
-    `routes.py` treats null the same as "nothing pending" / "no history yet"."""
+    The row exists from the moment /start is first called -- before the roadmap turn has ever run."""
 
     __tablename__ = "learn_sessions"
 
@@ -98,8 +93,6 @@ class LearnSession(Base):
     objective: Mapped[str] = mapped_column(String(2000), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))
-    clarify_question: Mapped[str | None] = mapped_column(String(2000))
-    clarify_history: Mapped[list | None] = mapped_column(JSON)
 
 
 class Page(Base):
@@ -188,24 +181,23 @@ def configure(url: str | None = None) -> None:
 
 
 def _ensure_columns() -> None:
-    """learn_sessions grew its two clarify_* columns after real sessions already existed in it, and
-    create_all() only creates missing TABLES -- it never alters one that's already there. Without
-    this, the first query against an existing database (sqlite locally, the RDS Postgres instance in
-    production) would fail with "no such column" the moment the ORM asks for a field the real table
-    doesn't have yet, which is every request that touches a LearnSession.
+    """One-off migration for columns a running deployment's table already has but the current model
+    doesn't: create_all() only creates missing TABLES, it never alters one that's already there, so
+    without this a column retired from the model would linger forever on the RDS Postgres instance in
+    production (and on any local sqlite db from before the retirement) -- dead weight no ORM query
+    ever reads but that stays in every row forever otherwise.
 
-    Both new columns are nullable with no DDL-level default on purpose: an ALTER TABLE ADD COLUMN that
-    is NOT NULL with no DEFAULT is rejected by Postgres the moment the table already has rows, which
-    this one always does by the time this would ever run against production."""
+    Currently drops clarify_question/clarify_history, left over from a deterministic pre-roadmap
+    clarifying pass that no longer exists (see git history): the agent now asks whatever it needs
+    with the ask_human tool, inside the roadmap turn itself, so nothing persists that state anymore."""
     inspector = inspect(_engine)
     if "learn_sessions" not in inspector.get_table_names():
         return  # create_all(), right before this runs, is about to make the whole table from scratch
     existing = {c["name"] for c in inspector.get_columns("learn_sessions")}
     with _engine.begin() as conn:
-        if "clarify_question" not in existing:
-            conn.exec_driver_sql("ALTER TABLE learn_sessions ADD COLUMN clarify_question VARCHAR(2000)")
-        if "clarify_history" not in existing:
-            conn.exec_driver_sql("ALTER TABLE learn_sessions ADD COLUMN clarify_history JSON")
+        for column in ("clarify_question", "clarify_history"):
+            if column in existing:
+                conn.exec_driver_sql(f"ALTER TABLE learn_sessions DROP COLUMN {column}")
 
 
 def _ready() -> sessionmaker[Session]:

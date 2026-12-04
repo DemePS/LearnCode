@@ -9,6 +9,7 @@ from __future__ import annotations
 import importlib
 import inspect
 import sys
+import threading
 from types import SimpleNamespace
 
 import pytest
@@ -115,69 +116,6 @@ def test_start_then_get_and_action(client, as_user, monkeypatch):
     reopened = client.post(f"/api/learn/{sid}/action",
                            json={"action": "open_ex1", "payload": {}})
     assert reopened.json()["page"]["title"] == "Exercise 1: Data model"
-
-
-def test_start_returns_a_session_id_even_when_not_ready(client, as_user, monkeypatch):
-    """The session row exists from the very first /start call, clarified or not -- the frontend needs
-    the id back right away to answer through POST /{session_id}/clarify, never by resending history."""
-    as_user()
-    monkeypatch.setattr(agent, "clarify",
-                        lambda objective, history: {"ready": False, "question": "Which language?"})
-    response = client.post("/api/learn/start", json={"objective": "build something cool"})
-    assert response.status_code == 200
-    body = response.json()
-    assert body["ready"] is False
-    assert body["question"] == "Which language?"
-    assert body["session_id"]  # a real id, not null -- that is the whole point
-    assert "page" not in body or body["page"] is None
-
-
-def test_clarify_answer_progresses_once_satisfied(client, as_user, monkeypatch):
-    """The two-step round trip the frontend now drives: /start asks, POST .../clarify answers and --
-    once agent.clarify is satisfied -- runs the roadmap turn itself, exactly as a single /start call
-    used to when the whole history was sent to it at once."""
-    as_user()
-    monkeypatch.setattr(agent, "_grounding_note", lambda ui: None)
-    calls: list[list[dict]] = []
-
-    def fake_clarify(objective, history):
-        calls.append(history)
-        if not history:
-            return {"ready": False, "question": "Which language?"}
-        return {"ready": True}
-
-    monkeypatch.setattr(agent, "clarify", fake_clarify)
-
-    started = client.post("/api/learn/start", json={"objective": "build something cool"})
-    assert started.json()["ready"] is False
-    sid = started.json()["session_id"]
-
-    answered = client.post(f"/api/learn/{sid}/clarify", json={"answer": "Python"})
-    assert answered.status_code == 200
-    body = answered.json()
-    assert body["ready"] is True
-    assert body["session_id"] == sid
-    assert body["page"]["title"]  # the roadmap turn really ran
-
-    # agent.clarify saw its own history grow -- the backend tracked it, the client never sent any.
-    assert calls == [[], [{"question": "Which language?", "answer": "Python"}]]
-
-
-def test_clarify_answer_with_nothing_pending_is_409(client, as_user):
-    """A session already past clarify (or one that never needed it) has no question left to answer."""
-    as_user()
-    sid = client.post("/api/learn/start", json={"objective": "learn FastAPI"}).json()["session_id"]
-    response = client.post(f"/api/learn/{sid}/clarify", json={"answer": "whatever"})
-    assert response.status_code == 409
-
-
-def test_clarify_answer_404s_for_someone_elses_session(client, as_user, monkeypatch):
-    as_user("alice", github_id=1)
-    monkeypatch.setattr(agent, "clarify", lambda objective, history: {"ready": False, "question": "Q?"})
-    sid = client.post("/api/learn/start", json={"objective": "x"}).json()["session_id"]
-    as_user("bob", github_id=2)
-    response = client.post(f"/api/learn/{sid}/clarify", json={"answer": "A"})
-    assert response.status_code == 404
 
 
 def test_the_roadmap_and_exercises_have_their_own_read_only_paths(client, as_user, monkeypatch):
@@ -645,11 +583,56 @@ def test_progress_feed_is_reported_for_a_live_turn(client, as_user):
     assert [s["text"] for s in body["steps"]] == ["Cloning owner/repo"]
 
 
+def test_answer_turn_question_wakes_the_waiting_tool_call(client, as_user):
+    """What the frontend actually calls once ActivityFeed sees a pending question: this is the write
+    side of progress.ask()/answer(), exercised through the real route rather than the functions
+    directly (see test_progress.py for that)."""
+    from app import progress
+
+    uid = as_user()
+    progress.start("turn-abc", uid)
+    progress.step("turn-abc", "Asking")  # the step tool_start would have opened for ask_human
+
+    results: list[str | None] = []
+    thread = threading.Thread(target=lambda: results.append(progress.ask("turn-abc", "Which language?", timeout=5)))
+    thread.start()
+    for _ in range(200):
+        response = client.post("/api/learn/progress/turn-abc/answer", json={"answer": "Python"})
+        if response.status_code == 200:
+            break
+    else:
+        raise AssertionError("the route never found a pending question to answer")
+    thread.join(timeout=5)
+
+    assert response.json() == {"ok": True}
+    assert results == ["Python"]
+
+
+def test_answer_turn_question_with_nothing_pending_is_409(client, as_user):
+    from app import progress
+
+    uid = as_user()
+    progress.start("turn-xyz", uid)
+    response = client.post("/api/learn/progress/turn-xyz/answer", json={"answer": "Python"})
+    assert response.status_code == 409
+
+
+def test_answer_turn_question_404s_for_someone_elses_turn(client, as_user):
+    from app import progress
+
+    alice_id = as_user("alice", github_id=1)
+    progress.start("turn-alice", alice_id)
+    as_user("bob", github_id=2)
+    response = client.post("/api/learn/progress/turn-alice/answer", json={"answer": "x"})
+    assert response.status_code == 404
+
+
 def test_openapi_covers_every_endpoint(client):
     paths = client.app.openapi()["paths"]
-    for path in ["/api/learn/start", "/api/learn/{session_id}", "/api/learn/{session_id}/clarify",
+    for path in ["/api/learn/start", "/api/learn/{session_id}",
                  "/api/learn/{session_id}/action", "/api/learn/{session_id}/ask",
-                 "/api/learn/progress/{turn_id}", "/api/learn",
+                 "/api/learn/progress/{turn_id}", "/api/learn/progress/{turn_id}/answer",
+                 "/api/learn",
                  "/api/auth/me", "/api/auth/logout", "/api/auth/github/login",
                  "/api/auth/github/callback"]:
         assert path in paths, path

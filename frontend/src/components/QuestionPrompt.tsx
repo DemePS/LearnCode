@@ -1,8 +1,8 @@
 import { useState } from "react";
 
-/** Shown during the pre-session clarification pass (see App.tsx's clarify loop): a lightweight,
- * stateless back-and-forth that happens before any project/session exists, so an ambiguous
- * objective ("build a chat app") doesn't get a guessed-at roadmap. */
+/** Shown by ActivityFeed in place of the spinner when the agent's current step is a pending
+ * ask_human question (see progress.py's ask()): the turn is genuinely paused server-side until
+ * this is answered, not just busy. */
 export function QuestionPrompt({
   question,
   onAnswer,

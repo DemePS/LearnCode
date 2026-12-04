@@ -112,6 +112,63 @@ def resolve(turn_id: str, *, ok: bool, summary: str = "") -> None:
             entry["updated"] = time.time()
 
 
+def ask(turn_id: str, question: str, *, timeout: float = 1800.0) -> str | None:
+    """Block the calling (worker) thread until the learner answers this question through
+    POST /progress/{turn_id}/answer, or `timeout` elapses. Used by agent.py's CaptureUI.ask_text,
+    which is what seedagent's ask_human tool calls -- this is the one tool call that genuinely
+    pauses a turn rather than just doing work.
+
+    The step tool_start already opened for this call (see CaptureUI.tool_start) is turned into the
+    question itself rather than a new step appended on top of it, the same way tool_detail's
+    `annotate` already overwrites that step's detail -- one tool call is one step in the feed.
+
+    Returns the answer, or None if nobody answered in time (no turn_id, an unknown turn, or the wait
+    simply ran out) -- agent.py turns that into a string the model can act on."""
+    if not turn_id:
+        return None
+    event = threading.Event()
+    now = time.time()
+    with _LOCK:
+        entry = _TURNS.get(turn_id)
+        if entry is None:
+            return None
+        if entry["steps"]:
+            last = entry["steps"][-1]
+            last["kind"] = "question"
+            last["text"] = question
+            last.pop("detail", None)
+            last["answered"] = False
+        else:
+            entry["steps"].append({"text": question, "kind": "question", "answered": False, "at": now})
+        entry["pending_question"] = {"event": event, "answer": None}
+        entry["updated"] = now
+    answered = event.wait(timeout)
+    with _LOCK:
+        entry = _TURNS.get(turn_id)
+        text = entry["pending_question"]["answer"] if (entry and answered) else None
+        if entry is not None:
+            entry.pop("pending_question", None)
+            if entry["steps"]:
+                entry["steps"][-1]["answered"] = True
+            entry["updated"] = time.time()
+    return text if answered else None
+
+
+def answer(turn_id: str, text: str) -> bool:
+    """Supply the learner's answer to this turn's pending question, waking the thread blocked in
+    ask(). Returns False if there is no question waiting (never asked, already answered, or timed
+    out) so the route can tell the caller rather than silently dropping it."""
+    with _LOCK:
+        entry = _TURNS.get(turn_id)
+        pending = entry.get("pending_question") if entry else None
+        if pending is None:
+            return False
+        pending["answer"] = text
+        event = pending["event"]
+    event.set()
+    return True
+
+
 def finish(turn_id: str) -> None:
     """Mark a turn's feed complete, so a poll that arrives after the response can tell the difference
     between "working" and "finished, this was the last thing it did"."""

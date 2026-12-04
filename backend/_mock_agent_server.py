@@ -138,13 +138,6 @@ class FakeSession:
 _fake = FakeSession()
 
 
-def _fake_clarify(objective: str, history: list[dict]) -> dict:
-    """agent.clarify is a separate, stateless model call (not part of the session loop above), but it
-    sits in front of every /start call now, so it needs its own fake just the same -- always ready,
-    since the fake session above has no idea how to answer a clarifying question anyway."""
-    return {"ready": True, "question": None}
-
-
 # What this file replaces, kept so it can be put back. Importing it patches seedagent for the whole
 # process, which is intended for the dev server (one fake, from start to finish) but leaks into any test
 # running later in the same process -- tests that want the REAL loop would silently keep getting the fake.
@@ -153,25 +146,23 @@ _PATCHED = {
     "open_project": agent.session.open_project,
     "send": agent.session.send,
     "close_session": agent.state.close_session,
-    "clarify": agent.clarify,
 }
 
 
-def _apply(open_project, send, close_session, clarify) -> None:
+def _apply(open_project, send, close_session) -> None:
     agent.session.open_project = open_project
     agent.session.send = send
     agent.state.close_session = close_session
-    agent.clarify = clarify
 
 
-_apply(_fake.open_project, _fake.send, lambda sess: None, _fake_clarify)
+_apply(_fake.open_project, _fake.send, lambda sess: None)
 
 
 def uninstall() -> None:
     """Put seedagent's real functions back. Called by tests that need the genuine session."""
-    _apply(_PATCHED["open_project"], _PATCHED["send"], _PATCHED["close_session"], _PATCHED["clarify"])
+    _apply(_PATCHED["open_project"], _PATCHED["send"], _PATCHED["close_session"])
 
 
 def install() -> None:
     """Put the fake back, undoing uninstall()."""
-    _apply(_fake.open_project, _fake.send, lambda sess: None, _fake_clarify)
+    _apply(_fake.open_project, _fake.send, lambda sess: None)

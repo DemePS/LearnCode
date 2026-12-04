@@ -19,19 +19,17 @@ class StartRequest(BaseModel):
     turn_id: str = ""
 
 
-class ClarifyAnswerRequest(BaseModel):
-    """POST /{session_id}/clarify: the learner's answer to the question /start (or a previous call
-    here) returned. Nothing else -- the backend already has the objective and the Q&A so far, keyed
-    on the session id alone (see db.LearnSession.clarify_history)."""
-
-    answer: str
-    turn_id: str = ""
-
-
 class ActionRequest(BaseModel):
     action: str
     payload: dict[str, Any] = {}
     turn_id: str = ""
+
+
+class AnswerRequest(BaseModel):
+    """POST /progress/{turn_id}/answer: the learner's answer to a question the agent asked mid-turn
+    with the ask_human tool (see app/progress.py's ask()/answer())."""
+
+    answer: str
 
 
 class ProgressStep(BaseModel):
@@ -41,6 +39,9 @@ class ProgressStep(BaseModel):
     ok: bool | None = None
     done: bool = False
     error: str = ""
+    # Only meaningful for kind="question" (an ask_human call): False while the frontend should show
+    # the answer form, True once the learner has answered (or the question timed out).
+    answered: bool = False
 
 
 class ProgressResponse(BaseModel):
@@ -55,17 +56,6 @@ class PageResponse(BaseModel):
     session_id: str
     page: dict[str, Any]
 
-
-class StartResponse(BaseModel):
-    """What /start and POST /{session_id}/clarify both return: `ready` says which of two outcomes
-    this is. Not ready -- `question` is set, `page` is not; answer it with POST /{session_id}/clarify
-    (the session already exists by then, so `session_id` is set either way). Ready -- the roadmap
-    turn actually ran and `page` is the result."""
-
-    ready: bool
-    question: str | None = None
-    session_id: str | None = None
-    page: dict[str, Any] | None = None
 
 
 class SessionSummary(BaseModel):

@@ -54,9 +54,10 @@ def test_openapi_documents_the_api_and_serves_swagger(client):
     response = client.get("/openapi.json")
     assert response.status_code == 200
     paths = response.json()["paths"]
-    for path in ["/api/learn/start", "/api/learn/{session_id}", "/api/learn/{session_id}/clarify",
+    for path in ["/api/learn/start", "/api/learn/{session_id}",
                  "/api/learn/{session_id}/action", "/api/learn/{session_id}/ask",
-                 "/api/learn/progress/{turn_id}", "/api/learn"]:
+                 "/api/learn/progress/{turn_id}", "/api/learn/progress/{turn_id}/answer",
+                 "/api/learn"]:
         assert path in paths, path
         assert "post" in paths[path] or "get" in paths[path]
 

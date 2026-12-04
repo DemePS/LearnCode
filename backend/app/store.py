@@ -89,19 +89,6 @@ def create_session(session_id: str, user_id: int, objective: str) -> db.LearnSes
         return row
 
 
-def set_clarify_state(session_id: str, history: list[dict], question: str | None) -> None:
-    """Persist where agent.clarify has gotten to for this session -- the one piece of state that lets
-    a learner's answer reach it (via POST /{session_id}/clarify) without the frontend ever holding or
-    resending the growing Q&A list itself. `question` is the next one to ask, or None once clarify is
-    satisfied (routes.py then never calls this again for the session)."""
-    ensure_session_id(session_id)
-    with db.session_scope() as s:
-        row = s.get(db.LearnSession, session_id)
-        if row is None:
-            return
-        row.clarify_history = history
-        row.clarify_question = question
-        s.commit()
 
 
 def get_session(session_id: str) -> db.LearnSession | None:

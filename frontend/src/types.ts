@@ -101,16 +101,10 @@ export interface AskResponse {
   answer: string;
 }
 
-/** What /api/learn/start and POST /{sessionId}/clarify both return. Not ready -- `session_id` is
- * still set (the session row already exists; answer with answerClarify(session_id, answer)) but
- * there is no page yet. Ready -- the roadmap turn actually ran. The backend is the only thing that
- * ever holds the growing Q&A list; this type carries no history for the frontend to track. */
-export type StartResult =
-  | { ready: false; question: string; session_id: string }
-  | { ready: true; session_id: string; page: Page };
-
 /** One line of the live activity feed shown while a turn runs (backend/app/progress.py). `detail`
- * names the thing being worked on, and `ok === false` marks a step the agent had to work around. */
+ * names the thing being worked on, and `ok === false` marks a step the agent had to work around.
+ * `kind === "question"` is the one step that genuinely pauses the turn (an ask_human call): `answered`
+ * is false while it is still waiting for ActivityFeed to submit one via answerQuestion. */
 export interface ProgressStep {
   text: string;
   kind: string;
@@ -118,6 +112,7 @@ export interface ProgressStep {
   ok?: boolean | null;
   done?: boolean;
   error?: string;
+  answered?: boolean;
 }
 
 export interface ProgressResponse {

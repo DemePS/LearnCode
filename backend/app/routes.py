@@ -1,5 +1,5 @@
-"""The whole API: a pre-session clarification pass, starting a session, acting on its current page,
-and a page refetch. The backend does not know what a "roadmap" or an "exercise" is -- it only ever
+"""The whole API: starting a session, acting on its current page, and a page refetch. The backend
+does not know what a "roadmap" or an "exercise" is -- it only ever
 forwards a message to the agent and hands back whatever page JSON it returns; see agent.py's
 PAGE_SYSTEM_PROMPT for the page shape and action semantics.
 
@@ -23,16 +23,15 @@ from .db import LearnSession, User
 from .page_schema import RESERVED_ACTION as SHOW_ROADMAP_ACTION
 from .schemas import (
     ActionRequest,
+    AnswerRequest,
     AskRequest,
     AskResponse,
-    ClarifyAnswerRequest,
     ExerciseListResponse,
     ExerciseSummary,
     PageResponse,
     ProgressResponse,
     SessionListResponse,
     SessionSummary,
-    StartResponse,
     StartRequest,
 )
 
@@ -86,6 +85,24 @@ async def turn_progress(turn_id: str, user: User | None = Depends(optional_user)
     return ProgressResponse(steps=snap["steps"], done=snap["done"])
 
 
+@router.post("/progress/{turn_id}/answer")
+async def answer_turn_question(
+    turn_id: str, body: AnswerRequest, user: User = Depends(current_user)
+) -> dict:
+    """Answers a question the agent asked mid-turn with the ask_human tool, waking the worker thread
+    that's blocked in progress.ask() so the turn can continue. 404 for a turn with no recorded owner
+    or someone else's, same reasoning as _own_session; 409 if nothing is actually pending (already
+    answered, timed out, or this turn never asked anything)."""
+    if not progress.owns(turn_id, user.id):
+        raise HTTPException(404, "No such turn")
+    answer = body.answer.strip()
+    if not answer:
+        raise HTTPException(400, "answer must not be empty")
+    if not progress.answer(turn_id, answer):
+        raise HTTPException(409, "This turn has no question pending")
+    return {"ok": True}
+
+
 @router.get("", response_model=SessionListResponse)
 async def list_sessions(user: User = Depends(current_user)) -> SessionListResponse:
     """The learner's own sessions, newest first -- what the frontend uses to resume after a reload
@@ -99,20 +116,15 @@ async def list_sessions(user: User = Depends(current_user)) -> SessionListRespon
     )
 
 
-async def _run_roadmap_turn(
-    session_id: str, objective: str, history: list[dict], turn_id: str, user: User,
-) -> StartResponse:
-    """The tail end both /start (when agent.clarify is satisfied on the very first call) and
-    POST /{session_id}/clarify (when it is finally satisfied) share: run the roadmap turn in this
-    session's workspace and store what it produced. `history` is only ever used to tell the agent
-    what was already asked and answered -- it is not persisted again here (clarify's own state is
-    cleared by the caller before this runs, via store.set_clarify_state)."""
+async def _run_roadmap_turn(session_id: str, objective: str, turn_id: str, user: User) -> PageResponse:
+    """What /start does once the session row exists: run the roadmap turn in this session's
+    workspace and store what it produced. Any clarification the agent needs happens inside this same
+    turn, via the ask_human tool -- not before it."""
     workspace = store.workspace_for(session_id)
-    parts = [f"Learning objective: {objective}"]
-    for turn in history:
-        parts.append(f"Clarifying Q: {turn['question']}\nLearner's answer: {turn['answer']}")
-    parts.append(f"Propose the project roadmap page. {agent.variety_hint()}")
-    message = "\n\n".join(parts)
+    message = (
+        f"Learning objective: {objective}\n\n"
+        f"Propose the project roadmap page. {agent.variety_hint()}"
+    )
     if turn_id:
         # Registered before the worker starts, so a poll arriving immediately finds the feed rather
         # than an unknown turn id.
@@ -136,52 +148,20 @@ async def _run_roadmap_turn(
             list(result.exercises),
         )
     await run_in_threadpool(store.save_page, session_id, page, turn_id or None)
-    return StartResponse(ready=True, session_id=session_id, page=_public(page))
+    return PageResponse(session_id=session_id, page=_public(page))
 
 
-@router.post("/start", response_model=StartResponse)
-async def start(body: StartRequest, user: User = Depends(current_user)) -> StartResponse:
-    """The only call that ever has no clarify history yet: the session row is created right away (so
-    agent.clarify's progress has something to be stored against) and agent.clarify runs once with an
-    empty history. Not ready -- the question comes back together with the now-real `session_id`, and
-    every further round goes through POST /{session_id}/clarify instead of back here: the frontend
-    never holds or resends the growing Q&A list itself, only this session's id."""
+@router.post("/start", response_model=PageResponse)
+async def start(body: StartRequest, user: User = Depends(current_user)) -> PageResponse:
+    """Creates a session and runs the roadmap turn directly -- no pre-pass. Anything the agent needs
+    to ask before it can design a good roadmap, it asks itself, mid-turn, with the ask_human tool
+    (see agent.py's INSTRUCTOR_TOOLS and PAGE_SYSTEM_PROMPT)."""
     objective = body.objective.strip()
     if not objective:
         raise HTTPException(400, "objective must not be empty")
     session_id = store.new_session_id()
-    # The row is created before anything else, so the session is owned -- and clarify's progress has
-    # somewhere to live -- from the moment it exists.
     await run_in_threadpool(store.create_session, session_id, user.id, objective)
-    clarify_result = await run_in_threadpool(agent.clarify, objective, [])
-    if not clarify_result["ready"]:
-        await run_in_threadpool(store.set_clarify_state, session_id, [], clarify_result["question"])
-        return StartResponse(ready=False, question=clarify_result["question"], session_id=session_id)
-    return await _run_roadmap_turn(session_id, objective, [], body.turn_id, user)
-
-
-@router.post("/{session_id}/clarify", response_model=StartResponse)
-async def clarify_answer(
-    session_id: str, body: ClarifyAnswerRequest, user: User = Depends(current_user),
-) -> StartResponse:
-    """Answers whatever question /start (or a previous call here) returned for this session. The
-    backend is the only thing that ever holds the growing Q&A list: it reads where this session's
-    clarify pass left off from the row store.set_clarify_state wrote, appends this answer, and asks
-    agent.clarify again -- either another question comes back, or the roadmap turn runs, exactly as
-    if it had all happened inside one /start call."""
-    row = _own_session(session_id, user)
-    if row.clarify_question is None:
-        raise HTTPException(409, "This session has no clarifying question pending")
-    answer = body.answer.strip()
-    if not answer:
-        raise HTTPException(400, "answer must not be empty")
-    history = list(row.clarify_history or []) + [{"question": row.clarify_question, "answer": answer}]
-    clarify_result = await run_in_threadpool(agent.clarify, row.objective, history)
-    if not clarify_result["ready"]:
-        await run_in_threadpool(store.set_clarify_state, session_id, history, clarify_result["question"])
-        return StartResponse(ready=False, question=clarify_result["question"], session_id=session_id)
-    await run_in_threadpool(store.set_clarify_state, session_id, history, None)
-    return await _run_roadmap_turn(session_id, row.objective, history, body.turn_id, user)
+    return await _run_roadmap_turn(session_id, objective, body.turn_id, user)
 
 
 @router.get("/{session_id}", response_model=PageResponse)

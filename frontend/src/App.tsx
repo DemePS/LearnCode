@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import {
   ApiError,
   GITHUB_LOGIN_URL,
-  answerClarify,
   getExercise,
   getMe,
   getRoadmap,
@@ -18,9 +17,8 @@ import { AskAI } from "./components/AskAI";
 import { PageRenderer } from "./components/PageRenderer";
 import { EMPTY_INDEX, indexRoadmap, type ExerciseIndex } from "./components/actionLabel";
 import { ProjectList } from "./components/ProjectList";
-import { QuestionPrompt } from "./components/QuestionPrompt";
 import { navigate, routeForPath, type Route } from "./routes";
-import type { CodeEditorBlock, Me, Page, StartResult } from "./types";
+import type { CodeEditorBlock, Me, Page, PageResponse } from "./types";
 
 /** The four steps on the pre-sign-in intro screen: an icon (plain inline SVG -- no image asset or
  * icon library, since nothing here is a screenshot of the real product), a title and the body text.
@@ -113,11 +111,6 @@ function App() {
   );
   const [page, setPage] = useState<Page | null>(null);
   const [objective, setObjective] = useState("");
-  // A *registered* turn (POST /start or /action): app/progress.py has an entry for it once the
-  // backend actually starts one, so the activity feed has something to poll. A /start call that
-  // agent.clarify turns back with another question never registers one -- it is a single quick
-  // model call, done well before the feed would show anything beyond its own "Getting started…"
-  // placeholder -- so one flag covers both cases; it just means "the request is in flight".
   const [running, setRunning] = useState(false);
   const busy = running;
   const [error, setError] = useState<string | null>(null);
@@ -146,14 +139,6 @@ function App() {
   useEffect(() => {
     if (page) setExerciseIndex((previous) => indexRoadmap(page, previous));
   }, [page]);
-
-  // Pre-session clarification: agent.clarify runs inside /start, before any roadmap turn exists, for
-  // an objective that's genuinely ambiguous, and again inside POST /{sessionId}/clarify for each
-  // answer after that. The backend is the only thing that ever holds the growing Q&A list (see
-  // db.LearnSession.clarify_history) -- this frontend only ever needs the question currently being
-  // asked, to render it; `sessionId` (set as soon as /start returns one, ready or not) is what lets
-  // handleClarifyAnswer answer the right session without resending anything it was asked before.
-  const [clarifyQuestion, setClarifyQuestion] = useState<string | null>(null);
 
   // Who the browser is signed in as, before anything else: every other call needs the session cookie,
   // and asking for a project first would only bounce off a 401 we cannot distinguish from a failure.
@@ -296,18 +281,9 @@ function App() {
     return { screen: "project", sessionId: id };
   }
 
-  /** What both startSession and answerClarify come back with, handled identically either way: a
-   * session_id arrives even when not ready (the row already exists -- see routes.py's /start), so it
-   * is stored right away and that is the only thing the next clarify answer needs to find its way
-   * back to the right session. */
-  function applyStartResult(result: StartResult) {
+  function applyStartResult(result: PageResponse) {
     localStorage.setItem(SESSION_STORAGE_KEY, result.session_id);
     setSessionId(result.session_id);
-    if (!result.ready) {
-      setClarifyQuestion(result.question);
-      return;
-    }
-    setClarifyQuestion(null);
     setPage(result.page);
     setCurrentCode(null);
     // A new project starts on its roadmap, and the URL says so -- so a reload lands there rather
@@ -317,11 +293,8 @@ function App() {
     setRoute(next);
   }
 
-  async function proceed(turn: string, request: () => Promise<StartResult>) {
-    // Set *before* the request goes out, so the feed is mounted while the request is in flight --
-    // agent.clarify may turn it back with another question (ready=false, no roadmap turn was ever
-    // registered) before the roadmap turn itself gets a chance to run. Either way this is the one
-    // request this screen is waiting on.
+  async function proceed(turn: string, request: () => Promise<PageResponse>) {
+    // Set *before* the request goes out, so the feed is mounted while the request is in flight.
     setTurnId(turn);
     setRunning(true);
     try {
@@ -341,17 +314,6 @@ function App() {
       // issued, so the feed can never be pointed at a turn that does not exist (see proceed).
       const turn = newTurnId();
       await proceed(turn, () => startSession(obj, turn));
-    } catch (err) {
-      setError(messageFor(err));
-    }
-  }
-
-  async function handleClarifyAnswer(answer: string) {
-    if (!clarifyQuestion || !sessionId || busy) return;
-    setError(null);
-    try {
-      const turn = newTurnId();
-      await proceed(turn, () => answerClarify(sessionId, answer, turn));
     } catch (err) {
       setError(messageFor(err));
     }
@@ -419,7 +381,6 @@ function App() {
     setObjective("");
     setError(null);
     setCurrentCode(null);
-    setClarifyQuestion(null);
     navigate({ screen: "objective" });
     setRoute({ screen: "objective" });
   }
@@ -436,7 +397,6 @@ function App() {
       setSessionId(id);
       setPage(res.page);
       setCurrentCode(null);
-      setClarifyQuestion(null);
       const next = routeForPage(res.page, id);
       navigate(next);
       setRoute(next);
@@ -600,10 +560,6 @@ function App() {
         : "Building your tailored project";
 
   if (!sessionId || !page) {
-    // One request, /start, covers both an agent.clarify-only reply (fast: no turn was registered,
-    // so the feed just shows its own "Getting started…" placeholder for a moment) and the full
-    // roadmap turn (slow: the feed has real steps to poll, from app/progress.py). Either way
-    // `running` is the one flag for "a /start request is in flight".
     if (running) {
       return (
         <div className="shell shell-centered">
@@ -613,35 +569,31 @@ function App() {
     }
     return (
       <div className="shell shell-centered">
-        {clarifyQuestion ? (
-          <QuestionPrompt question={clarifyQuestion} onAnswer={handleClarifyAnswer} submitting={busy} />
-        ) : (
-          <form className="objective-form" onSubmit={handleStart}>
-            <h1>What do you want to learn to build?</h1>
-            <p className="objective-hint">
-              One sentence is enough -- e.g. "build a URL shortener in Python" or "learn React by
-              building a Kanban board". An agent will design a real, GitHub-grounded project and
-              break it into exercises you build one component at a time -- it may ask a quick
-              clarifying question first if your objective leaves something important open.
-            </p>
-            <textarea
-              value={objective}
-              onChange={(e) => setObjective(e.target.value)}
-              placeholder="I want to learn..."
-              rows={3}
-              disabled={busy}
-            />
-            <button className="btn btn-primary" type="submit" disabled={busy || !objective.trim()}>
-              {busy ? "Thinking…" : "Start"}
-            </button>
-            {/* The form is the only screen a learner with no project ever sees, so this is the way in
-                to the list: without it, "My projects" lives inside a project they do not have yet. */}
-            <button type="button" className="btn btn-link" onClick={() => { navigate({ screen: "projects" }); setRoute({ screen: "projects" }); }}>
-              My projects
-            </button>
-            {error && <p className="error">{error}</p>}
-          </form>
-        )}
+        <form className="objective-form" onSubmit={handleStart}>
+          <h1>What do you want to learn to build?</h1>
+          <p className="objective-hint">
+            One sentence is enough -- e.g. "build a URL shortener in Python" or "learn React by
+            building a Kanban board". An agent will design a real, GitHub-grounded project and
+            break it into exercises you build one component at a time -- it may ask a quick
+            question first if your objective leaves something important open.
+          </p>
+          <textarea
+            value={objective}
+            onChange={(e) => setObjective(e.target.value)}
+            placeholder="I want to learn..."
+            rows={3}
+            disabled={busy}
+          />
+          <button className="btn btn-primary" type="submit" disabled={busy || !objective.trim()}>
+            {busy ? "Thinking…" : "Start"}
+          </button>
+          {/* The form is the only screen a learner with no project ever sees, so this is the way in
+              to the list: without it, "My projects" lives inside a project they do not have yet. */}
+          <button type="button" className="btn btn-link" onClick={() => { navigate({ screen: "projects" }); setRoute({ screen: "projects" }); }}>
+            My projects
+          </button>
+          {error && <p className="error">{error}</p>}
+        </form>
       </div>
     );
   }
@@ -692,8 +644,7 @@ function App() {
         {/* While a *registered* turn runs the feed takes the page's place rather than sitting above it:
             the turn is going to replace this whole screen with a new page in under a minute, so there
             is nothing worth reading underneath, and the one thing the learner needs is to see it is
-            still going. `running` (not busy) is the flag that means a turn exists to poll -- the feed
-            must not be mounted for a clarify round-trip, which registers nothing in app/progress.py. */}
+            still going. */}
         {running ? (
           <ActivityFeed turnId={turnId} active={running} title={turnTitle} />
         ) : (

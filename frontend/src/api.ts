@@ -8,7 +8,6 @@ import type {
   PageResponse,
   ProgressResponse,
   SessionListResponse,
-  StartResult,
   ExerciseListResponse,
 } from "./types";
 
@@ -34,27 +33,14 @@ async function asJson<T>(res: Response): Promise<T> {
 
 const asPageResponse = asJson<PageResponse>;
 
-/** Runs agent.clarify once, with no history yet (the only call that ever has none), and -- only once
- * it is satisfied -- the roadmap turn. See types.ts's StartResult: not ready carries a session_id
- * too, which answerClarify answers against; the backend holds the growing Q&A list from here on, not
- * this frontend. */
-export function startSession(objective: string, turnId = ""): Promise<StartResult> {
+/** Creates a session and runs the roadmap turn directly. Anything the agent needs to ask first, it
+ * asks itself mid-turn with the ask_human tool -- there is no separate pre-pass here anymore. */
+export function startSession(objective: string, turnId = ""): Promise<PageResponse> {
   return fetch("/api/learn/start", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ objective, turn_id: turnId }),
-  }).then(asJson<StartResult>);
-}
-
-/** Answers whatever question startSession (or a previous call here) returned for this session. May
- * come back not ready again (another question) or ready (the roadmap turn ran) -- same StartResult
- * shape either way, so the caller branches on it exactly as it does after startSession. */
-export function answerClarify(sessionId: string, answer: string, turnId = ""): Promise<StartResult> {
-  return fetch(`/api/learn/${sessionId}/clarify`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ answer, turn_id: turnId }),
-  }).then(asJson<StartResult>);
+  }).then(asPageResponse);
 }
 
 export function sendAction(
@@ -74,6 +60,16 @@ export function sendAction(
  * answers those with an empty, finished feed, since a poll can arrive just after a turn ended. */
 export function getProgress(turnId: string): Promise<ProgressResponse> {
   return fetch(`/api/learn/progress/${encodeURIComponent(turnId)}`).then(asJson<ProgressResponse>);
+}
+
+/** Answers a question the agent asked mid-turn with the ask_human tool -- the one step in the feed
+ * that genuinely pauses the turn server-side (see progress.py's ask()) rather than just being slow. */
+export function answerQuestion(turnId: string, answer: string): Promise<{ ok: boolean }> {
+  return fetch(`/api/learn/progress/${encodeURIComponent(turnId)}/answer`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ answer }),
+  }).then(asJson<{ ok: boolean }>);
 }
 
 export function getSession(sessionId: string): Promise<PageResponse> {

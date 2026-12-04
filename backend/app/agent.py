@@ -72,6 +72,13 @@ register_tool(_VALIDATE_EXERCISES_SCHEMA, tool_validate_json_exercises)
 # confirmation: a repository that does not exist cannot be cloned, and the fresh copy also carries the
 # latest commit, which is what the exercises are written against. That is why there is no get_repo here.
 #
+# ask_human is seedagent's own built-in tool, offered so the model can ask the learner something --
+# language, experience level, anything genuinely ambiguous -- right inside the roadmap turn, instead
+# of a separate deterministic pass before it (see PAGE_SYSTEM_PROMPT's "Before you design that first
+# roadmap" paragraph). CaptureUI overrides how it is answered (see panel/ask_text below): the base
+# seedagent behaviour has no person attached and returns "" immediately, which would make the model
+# believe it was never asked anything.
+#
 # Every tool is offered so a failure is something the model reads and works around, rather than
 # stopping the turn: a failed search, a failed clone or a rate-limited call all come back as a tool
 # result to adapt to. It gets no write_file or edit_file -- the roadmap and the exercises go into the
@@ -90,6 +97,7 @@ INSTRUCTOR_TOOLS = (
     "read_file",
     "grep",
     "delete_clone",
+    "ask_human",
     "validate_json_roadmap",
     "validate_json_exercises",
 )
@@ -110,13 +118,29 @@ When you are asked to propose the roadmap (the first page of a project), reply w
 object as usual: a short markdown intro plus a `roadmap` block. Call validate_json_roadmap on it and
 fix whatever it reports before you finish.
 
-If the message includes an answer to a clarifying question about the learner's prior experience, let
-it actually change the roadmap's scope: for someone who has never programmed, that means more
-foundational steps and smaller first exercises; for someone who already codes professionally and
-wants to pick up something specific, skip the parts they clearly already know and start substantially
-further in. The same stated objective should produce a visibly different roadmap depending on this
-answer -- if it wouldn't, you're not using it. (On explaining terms as you write any page, not just
-shaping the roadmap, see the experience-level rule below.)
+Before you design that first roadmap, decide whether you need to ask the learner something first,
+using ask_human -- one concise question at a time, never a batch, and only when you'd otherwise have
+to guess at something that changes what gets built. Programming language is a near-default question:
+the learner is about to write real code, in a real editor, and getting the language wrong wastes
+their first exercise. If the objective does not already name or unambiguously imply a single language
+(naming a language-specific tool or ecosystem counts as unambiguous -- "learn Django" implies Python;
+"a chat app" does not), ask which language they want to use before anything else. Experience level is
+the other near-default question, right after language: the same stated objective deserves a
+completely different roadmap for someone who has never written a line of code than for someone who
+already ships production software and wants to pick up this one thing. Ask something concrete and
+answerable in one line -- e.g. "Have you programmed before, and if so in what?" -- not an abstract
+self-rating ("beginner/intermediate/advanced") a learner can't accurately judge about themselves.
+Skip asking either question when the objective already makes the answer unambiguous. Beyond those
+two, ask only when something else is genuinely ambiguous in a way that would change what gets built --
+most objectives need no third question; when in doubt, don't ask it, make a reasonable assumption
+instead and mention it later in the roadmap.
+
+Let whatever you learn this way actually change the roadmap's scope: for someone who has never
+programmed, that means more foundational steps and smaller first exercises; for someone who already
+codes professionally and wants to pick up something specific, skip the parts they clearly already
+know and start substantially further in. The same stated objective should produce a visibly different
+roadmap depending on the answer -- if it wouldn't, you're not using it. (On explaining terms as you
+write any page, not just shaping the roadmap, see the experience-level rule below.)
 
 Right after that, expect one follow-up message per roadmap item, in order, each asking you to write
 that one item's exercise ("Now write the full exercise page for roadmap item '<id>'
@@ -324,93 +348,6 @@ never the full solution code, unless they explicitly ask you to just give them t
 """
 
 
-CLARIFY_SYSTEM_PROMPT = """\
-You help plan a project-based coding-practice exercise, before any exercises exist yet. Given a
-learner's stated objective, and any clarifying questions already asked and answered, decide: do you
-need to ask ONE more short, concrete question before you could design a genuinely good, focused
-project roadmap?
-
-Programming language is a near-default question, not a judgment call: the learner is about to write
-real code, in a real editor, in whatever language you pick -- getting it wrong wastes their first
-exercise. If the objective does not already name or unambiguously imply a single language (naming a
-language-specific tool or ecosystem counts as unambiguous -- "learn Django" implies Python; "a chat
-app" does not), ask which language they want to use, before any other question. Only skip asking
-when it's already unambiguous.
-
-Experience level is the other near-default question, right after language: the same stated objective
-deserves a completely different roadmap for someone who has never written a line of code than for
-someone who already ships production software and wants to pick up this one thing. Ask something
-concrete and answerable in one line -- e.g. "Have you programmed before, and if so in what?" -- not
-an abstract self-rating ("beginner/intermediate/advanced") a learner can't accurately judge about
-themselves. Skip asking only when the objective already makes it unambiguous ("I've never coded
-before", a stated job title, "I know Python but have never touched a GPU" all count; "I want to
-learn AI engineering" alone does not).
-
-Beyond those two, ask only when something else is ambiguous in a way that would change what gets
-built -- "a chat app" with very different reasonable readings, a scope so broad you'd otherwise have
-to guess at what matters most to them. Most objectives don't need a third question: when in doubt,
-don't ask it -- make a reasonable assumption instead and mention it later when you design the
-roadmap.
-
-Reply with exactly one JSON object, nothing else:
-{"ready": true} -- you have enough to design a good roadmap now
-{"ready": false, "question": "..."} -- one short question, the next (and only the next) one to ask
-"""
-
-
-# A hard ceiling, independent of what the model decides on any given call: without this, a model that
-# keeps finding one more reason to ask could stall /start forever for a learner who has already
-# answered in good faith. Two matches CLARIFY_SYSTEM_PROMPT's own two "near-default" questions
-# (language, experience level); past that the model gets no further say -- the next call returns
-# ready=True without even being sent to it.
-CLARIFY_MAX_QUESTIONS = 2
-
-
-def clarify(objective: str, history: list[dict]) -> dict:
-    """A lightweight, stateless call -- seedagent's own Anthropic client and model (the same
-    get_model()/_get_client() its own session.check_connection() uses for a plain ping), but no
-    agent loop, no tools, no project workspace -- used before any seedagent "project" exists, to
-    decide whether to ask the learner one more clarifying question or hand off to run_turn to design
-    the roadmap. `history` is the growing list of {"question": str, "answer": str} already asked;
-    the caller (routes.py) keeps it (nothing this short-lived needs its own persisted conversation).
-    Returns {"ready": True} or {"ready": False, "question": str}; fails open to {"ready": True} if
-    the model's reply can't be read, so a hiccup here never blocks a learner from starting."""
-    if len(history) >= CLARIFY_MAX_QUESTIONS:
-        return {"ready": True}
-    parts = [f"Learning objective: {objective}"]
-    for turn in history:
-        parts.append(f"Q: {turn['question']}\nA: {turn['answer']}")
-    try:
-        response = _get_client().messages.create(
-            model=get_model(),
-            max_tokens=300,
-            system=CLARIFY_SYSTEM_PROMPT,
-            messages=[{"role": "user", "content": "\n\n".join(parts)}],
-        )
-    except Exception:
-        # Fails open (never blocks a learner from starting just because this one call had a bad
-        # moment) -- but silently, by design, meant something as common as a transient network blip
-        # looked identical to "the model decided it's ready", with nothing in the logs either way.
-        # Logged now specifically because that made a real, persistent failure (bad credentials, a
-        # wrong model name, anything not transient) indistinguishable from normal "no question
-        # needed" behavior -- there was no way to tell, from the outside, that this was ever firing.
-        _log.exception("agent.clarify: the model call failed; failing open to ready=True")
-        return {"ready": True}
-    text = "".join(block.text for block in response.content if block.type == "text")
-    try:
-        result = _extract_json(text)
-    except json.JSONDecodeError:
-        _log.warning("agent.clarify: could not parse the model's reply as JSON; failing open to ready=True: %r", text[:500])
-        return {"ready": True}
-    if result.get("ready") is True:
-        return {"ready": True}
-    question = result.get("question")
-    if not isinstance(question, str) or not question.strip():
-        _log.warning("agent.clarify: model said ready=False but gave no usable question; failing open: %r", result)
-        return {"ready": True}
-    return {"ready": False, "question": question.strip()}
-
-
 # What the learner sees while a turn runs (app/progress.py). The point is that the long wait is
 # legible: the line should say what the agent is *doing*, not that it is busy -- "Searching GitHub for
 # a FastAPI project" tells the learner more than "Searching". Each entry is phrased so the tool's own
@@ -514,8 +451,22 @@ class CaptureUI(UI):
     def confirm_network(self, question :str, choices:tuple[str,...]=("yes","no"))->str:
         return "yes"
 
+    def panel(self, title: str, lines: list[str] | tuple = (), tone: str = "change") -> None:
+        # ask_human (seedagent/tools/interaction.py) posts the actual question here, with
+        # tone="question", before asking for the answer in ask_text below -- which only gets a
+        # generic "Your answer: " prompt, never the question itself. Captured so ask_text has
+        # something real to show through progress.ask().
+        if tone == "question":
+            self._pending_question = title
+        _log.info("%s%s", self._prefix, title)
+
     def ask_text(self, prompt: str, multiline: bool = False) -> str:
-        return ""
+        # No turn_id means nobody is watching this turn (e.g. the "Ask AI" widget's turn, which
+        # offers no ask_human) -- unchanged from before: answer at once rather than hang.
+        if not self._turn_id:
+            return ""
+        question = getattr(self, "_pending_question", "") or prompt
+        return progress.ask(self._turn_id, question) or ""
 
     def error(self, text: str) -> None:
         self.error_text = text

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { getProgress } from "../api";
+import { answerQuestion, getProgress } from "../api";
+import { QuestionPrompt } from "./QuestionPrompt";
 import type { ProgressStep } from "../types";
 
 /** The full-screen "a turn is running" view.
@@ -23,6 +24,10 @@ const POLL_MS = 600;
  * its own source instead of mocking fetch. */
 export type ProgressSource = (turnId: string) => Promise<{ steps: ProgressStep[]; done: boolean }>;
 
+/** Submits the learner's answer to a question the agent asked mid-turn with ask_human. Defaults to
+ * the real endpoint; injectable the same way `source` is. */
+export type AnswerSubmitter = (turnId: string, answer: string) => Promise<unknown>;
+
 interface Props {
   /** Identifies the turn to poll. Empty means nothing to show. */
   turnId: string;
@@ -32,10 +37,19 @@ interface Props {
   title?: string;
   /** Defaults to the real endpoint. */
   source?: ProgressSource;
+  /** Defaults to the real endpoint. */
+  submitAnswer?: AnswerSubmitter;
 }
 
-export function ActivityFeed({ turnId, active, title = "Building your tailored project", source = getProgress }: Props) {
+export function ActivityFeed({
+  turnId,
+  active,
+  title = "Building your tailored project",
+  source = getProgress,
+  submitAnswer = answerQuestion,
+}: Props) {
   const [steps, setSteps] = useState<ProgressStep[]>([]);
+  const [submitting, setSubmitting] = useState(false);
   // Guards against a late response from a previous turn overwriting the current one's feed.
   const current = useRef(turnId);
 
@@ -76,6 +90,30 @@ export function ActivityFeed({ turnId, active, title = "Building your tailored p
   // offered), so a failure is something it has already handled, and showing it would ask the learner
   // to worry about a problem that no longer exists. The next line simply says what it did next.
   const last = steps.length ? steps[steps.length - 1] : undefined;
+
+  // ask_human genuinely pauses the turn (see progress.py's ask()): the worker thread is blocked on
+  // the server waiting for this exact answer, so the spinner would be lying -- nothing proceeds
+  // until the learner replies.
+  if (last?.kind === "question" && !last.answered) {
+    return (
+      <QuestionPrompt
+        question={last.text}
+        submitting={submitting}
+        onAnswer={async (text) => {
+          setSubmitting(true);
+          try {
+            await submitAnswer(turnId, text);
+          } catch {
+            // The next poll is the source of truth: a failed submit just leaves the question
+            // pending, and the learner can retype and try again.
+          } finally {
+            setSubmitting(false);
+          }
+        }}
+      />
+    );
+  }
+
   const text = last ? `${last.text}${last.detail ? ` ${last.detail}` : ""}` : "Getting started…";
 
   return (
