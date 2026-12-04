@@ -4,7 +4,6 @@ import type {
   AdminStats,
   AdminUser,
   AskResponse,
-  ClarifyTurn,
   Me,
   PageResponse,
   ProgressResponse,
@@ -35,18 +34,26 @@ async function asJson<T>(res: Response): Promise<T> {
 
 const asPageResponse = asJson<PageResponse>;
 
-/** Runs agent.clarify first (deterministic, no session created) and, only once it is satisfied,
- * the roadmap turn -- see types.ts's StartResult. Call it again with the same objective and
- * `history` plus the learner's new answer for as long as it keeps coming back not ready. */
-export function startSession(
-  objective: string,
-  history: ClarifyTurn[] = [],
-  turnId = "",
-): Promise<StartResult> {
+/** Runs agent.clarify once, with no history yet (the only call that ever has none), and -- only once
+ * it is satisfied -- the roadmap turn. See types.ts's StartResult: not ready carries a session_id
+ * too, which answerClarify answers against; the backend holds the growing Q&A list from here on, not
+ * this frontend. */
+export function startSession(objective: string, turnId = ""): Promise<StartResult> {
   return fetch("/api/learn/start", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ objective, history, turn_id: turnId }),
+    body: JSON.stringify({ objective, turn_id: turnId }),
+  }).then(asJson<StartResult>);
+}
+
+/** Answers whatever question startSession (or a previous call here) returned for this session. May
+ * come back not ready again (another question) or ready (the roadmap turn ran) -- same StartResult
+ * shape either way, so the caller branches on it exactly as it does after startSession. */
+export function answerClarify(sessionId: string, answer: string, turnId = ""): Promise<StartResult> {
+  return fetch(`/api/learn/${sessionId}/clarify`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ answer, turn_id: turnId }),
   }).then(asJson<StartResult>);
 }
 

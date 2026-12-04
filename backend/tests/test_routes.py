@@ -117,6 +117,69 @@ def test_start_then_get_and_action(client, as_user, monkeypatch):
     assert reopened.json()["page"]["title"] == "Exercise 1: Data model"
 
 
+def test_start_returns_a_session_id_even_when_not_ready(client, as_user, monkeypatch):
+    """The session row exists from the very first /start call, clarified or not -- the frontend needs
+    the id back right away to answer through POST /{session_id}/clarify, never by resending history."""
+    as_user()
+    monkeypatch.setattr(agent, "clarify",
+                        lambda objective, history: {"ready": False, "question": "Which language?"})
+    response = client.post("/api/learn/start", json={"objective": "build something cool"})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["ready"] is False
+    assert body["question"] == "Which language?"
+    assert body["session_id"]  # a real id, not null -- that is the whole point
+    assert "page" not in body or body["page"] is None
+
+
+def test_clarify_answer_progresses_once_satisfied(client, as_user, monkeypatch):
+    """The two-step round trip the frontend now drives: /start asks, POST .../clarify answers and --
+    once agent.clarify is satisfied -- runs the roadmap turn itself, exactly as a single /start call
+    used to when the whole history was sent to it at once."""
+    as_user()
+    monkeypatch.setattr(agent, "_grounding_note", lambda ui: None)
+    calls: list[list[dict]] = []
+
+    def fake_clarify(objective, history):
+        calls.append(history)
+        if not history:
+            return {"ready": False, "question": "Which language?"}
+        return {"ready": True}
+
+    monkeypatch.setattr(agent, "clarify", fake_clarify)
+
+    started = client.post("/api/learn/start", json={"objective": "build something cool"})
+    assert started.json()["ready"] is False
+    sid = started.json()["session_id"]
+
+    answered = client.post(f"/api/learn/{sid}/clarify", json={"answer": "Python"})
+    assert answered.status_code == 200
+    body = answered.json()
+    assert body["ready"] is True
+    assert body["session_id"] == sid
+    assert body["page"]["title"]  # the roadmap turn really ran
+
+    # agent.clarify saw its own history grow -- the backend tracked it, the client never sent any.
+    assert calls == [[], [{"question": "Which language?", "answer": "Python"}]]
+
+
+def test_clarify_answer_with_nothing_pending_is_409(client, as_user):
+    """A session already past clarify (or one that never needed it) has no question left to answer."""
+    as_user()
+    sid = client.post("/api/learn/start", json={"objective": "learn FastAPI"}).json()["session_id"]
+    response = client.post(f"/api/learn/{sid}/clarify", json={"answer": "whatever"})
+    assert response.status_code == 409
+
+
+def test_clarify_answer_404s_for_someone_elses_session(client, as_user, monkeypatch):
+    as_user("alice", github_id=1)
+    monkeypatch.setattr(agent, "clarify", lambda objective, history: {"ready": False, "question": "Q?"})
+    sid = client.post("/api/learn/start", json={"objective": "x"}).json()["session_id"]
+    as_user("bob", github_id=2)
+    response = client.post(f"/api/learn/{sid}/clarify", json={"answer": "A"})
+    assert response.status_code == 404
+
+
 def test_the_roadmap_and_exercises_have_their_own_read_only_paths(client, as_user, monkeypatch):
     """GET /roadmap, /exercises and /exercises/{id} answer from stored pages, and can never run a turn.
 
@@ -584,7 +647,7 @@ def test_progress_feed_is_reported_for_a_live_turn(client, as_user):
 
 def test_openapi_covers_every_endpoint(client):
     paths = client.app.openapi()["paths"]
-    for path in ["/api/learn/start", "/api/learn/{session_id}",
+    for path in ["/api/learn/start", "/api/learn/{session_id}", "/api/learn/{session_id}/clarify",
                  "/api/learn/{session_id}/action", "/api/learn/{session_id}/ask",
                  "/api/learn/progress/{turn_id}", "/api/learn",
                  "/api/auth/me", "/api/auth/logout", "/api/auth/github/login",

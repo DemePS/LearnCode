@@ -101,16 +101,12 @@ export interface AskResponse {
   answer: string;
 }
 
-export interface ClarifyTurn {
-  question: string;
-  answer: string;
-}
-
-/** What /api/learn/start returns: agent.clarify runs first, deterministically, on every call --
- * either it still needs one more answer (no session was created; call /start again with that
- * answer appended to `history`) or it was satisfied and the roadmap turn actually ran. */
+/** What /api/learn/start and POST /{sessionId}/clarify both return. Not ready -- `session_id` is
+ * still set (the session row already exists; answer with answerClarify(session_id, answer)) but
+ * there is no page yet. Ready -- the roadmap turn actually ran. The backend is the only thing that
+ * ever holds the growing Q&A list; this type carries no history for the frontend to track. */
 export type StartResult =
-  | { ready: false; question: string }
+  | { ready: false; question: string; session_id: string }
   | { ready: true; session_id: string; page: Page };
 
 /** One line of the live activity feed shown while a turn runs (backend/app/progress.py). `detail`

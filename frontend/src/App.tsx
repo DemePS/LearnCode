@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import {
   ApiError,
   GITHUB_LOGIN_URL,
+  answerClarify,
   getExercise,
   getMe,
   getRoadmap,
@@ -19,7 +20,7 @@ import { EMPTY_INDEX, indexRoadmap, type ExerciseIndex } from "./components/acti
 import { ProjectList } from "./components/ProjectList";
 import { QuestionPrompt } from "./components/QuestionPrompt";
 import { navigate, routeForPath, type Route } from "./routes";
-import type { ClarifyTurn, CodeEditorBlock, Me, Page } from "./types";
+import type { CodeEditorBlock, Me, Page, StartResult } from "./types";
 
 /** The four steps on the pre-sign-in intro screen: an icon (plain inline SVG -- no image asset or
  * icon library, since nothing here is a screenshot of the real product), a title and the body text.
@@ -146,12 +147,12 @@ function App() {
     if (page) setExerciseIndex((previous) => indexRoadmap(page, previous));
   }, [page]);
 
-  // Pre-session clarification: agent.clarify runs inside every /start call (routes.py), before any
-  // session or turn exists, for an objective that's genuinely ambiguous. `clarifyHistory` is just the
-  // accumulated Q&A this objective has collected so far -- sent back on every subsequent /start call
-  // (a retry after a failure included) so the backend can decide fresh each time whether it still
-  // needs another answer or can go straight to the roadmap. Nothing else to track client-side.
-  const [clarifyHistory, setClarifyHistory] = useState<ClarifyTurn[]>([]);
+  // Pre-session clarification: agent.clarify runs inside /start, before any roadmap turn exists, for
+  // an objective that's genuinely ambiguous, and again inside POST /{sessionId}/clarify for each
+  // answer after that. The backend is the only thing that ever holds the growing Q&A list (see
+  // db.LearnSession.clarify_history) -- this frontend only ever needs the question currently being
+  // asked, to render it; `sessionId` (set as soon as /start returns one, ready or not) is what lets
+  // handleClarifyAnswer answer the right session without resending anything it was asked before.
   const [clarifyQuestion, setClarifyQuestion] = useState<string | null>(null);
 
   // Who the browser is signed in as, before anything else: every other call needs the session cookie,
@@ -295,31 +296,36 @@ function App() {
     return { screen: "project", sessionId: id };
   }
 
-  async function proceed(obj: string, history: ClarifyTurn[], turn: string) {
+  /** What both startSession and answerClarify come back with, handled identically either way: a
+   * session_id arrives even when not ready (the row already exists -- see routes.py's /start), so it
+   * is stored right away and that is the only thing the next clarify answer needs to find its way
+   * back to the right session. */
+  function applyStartResult(result: StartResult) {
+    localStorage.setItem(SESSION_STORAGE_KEY, result.session_id);
+    setSessionId(result.session_id);
+    if (!result.ready) {
+      setClarifyQuestion(result.question);
+      return;
+    }
+    setClarifyQuestion(null);
+    setPage(result.page);
+    setCurrentCode(null);
+    // A new project starts on its roadmap, and the URL says so -- so a reload lands there rather
+    // than on a bare /projects.
+    const next = routeForPage(result.page, result.session_id);
+    navigate(next, true);
+    setRoute(next);
+  }
+
+  async function proceed(turn: string, request: () => Promise<StartResult>) {
     // Set *before* the request goes out, so the feed is mounted while the request is in flight --
-    // agent.clarify runs first inside /start (routes.py) and may turn it back with another question
-    // (ready=false, no session/turn was ever created) before the roadmap turn itself gets a chance to
-    // run. Either way this is the one request this screen is waiting on.
+    // agent.clarify may turn it back with another question (ready=false, no roadmap turn was ever
+    // registered) before the roadmap turn itself gets a chance to run. Either way this is the one
+    // request this screen is waiting on.
     setTurnId(turn);
     setRunning(true);
     try {
-      const result = await startSession(obj, history, turn);
-      if (!result.ready) {
-        // clarifyHistory already has every answer given so far; the next /start call (handleClarifyAnswer)
-        // sends it back with this new one appended, and agent.clarify decides fresh whether that's enough.
-        setClarifyQuestion(result.question);
-        return;
-      }
-      setClarifyQuestion(null);
-      localStorage.setItem(SESSION_STORAGE_KEY, result.session_id);
-      setSessionId(result.session_id);
-      setPage(result.page);
-      setCurrentCode(null);
-      // A new project starts on its roadmap, and the URL says so -- so a reload lands there rather
-      // than on a bare /projects.
-      const next = routeForPage(result.page, result.session_id);
-      navigate(next, true);
-      setRoute(next);
+      applyStartResult(await request());
     } finally {
       setRunning(false);
     }
@@ -332,22 +338,20 @@ function App() {
     setError(null);
     try {
       // The id is minted per attempt and handed straight to /start -- it is not shown until that call is
-      // issued, so the feed can never be pointed at a turn that does not exist (see proceed). clarifyHistory
-      // is whatever this objective has already collected -- empty on a first submission, or carrying prior
-      // answers on a retry after a failure (see handleClarifyAnswer).
-      await proceed(obj, clarifyHistory, newTurnId());
+      // issued, so the feed can never be pointed at a turn that does not exist (see proceed).
+      const turn = newTurnId();
+      await proceed(turn, () => startSession(obj, turn));
     } catch (err) {
       setError(messageFor(err));
     }
   }
 
   async function handleClarifyAnswer(answer: string) {
-    if (!clarifyQuestion || busy) return;
+    if (!clarifyQuestion || !sessionId || busy) return;
     setError(null);
-    const history = [...clarifyHistory, { question: clarifyQuestion, answer }];
-    setClarifyHistory(history);
     try {
-      await proceed(objective.trim(), history, newTurnId());
+      const turn = newTurnId();
+      await proceed(turn, () => answerClarify(sessionId, answer, turn));
     } catch (err) {
       setError(messageFor(err));
     }
@@ -408,13 +412,13 @@ function App() {
     setRoute(next);
   }
 
-  function startOver() {    localStorage.removeItem(SESSION_STORAGE_KEY);
+  function startOver() {
+    localStorage.removeItem(SESSION_STORAGE_KEY);
     setSessionId(null);
     setPage(null);
     setObjective("");
     setError(null);
     setCurrentCode(null);
-    setClarifyHistory([]);
     setClarifyQuestion(null);
     navigate({ screen: "objective" });
     setRoute({ screen: "objective" });
@@ -432,7 +436,6 @@ function App() {
       setSessionId(id);
       setPage(res.page);
       setCurrentCode(null);
-      setClarifyHistory([]);
       setClarifyQuestion(null);
       const next = routeForPage(res.page, id);
       navigate(next);

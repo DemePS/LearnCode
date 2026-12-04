@@ -11,17 +11,20 @@ from typing import Any
 from pydantic import BaseModel
 
 
-class ClarifyTurn(BaseModel):
-    question: str
-    answer: str
-
-
 class StartRequest(BaseModel):
     objective: str
-    history: list[ClarifyTurn] = []
     # Optional id the browser invents for this turn, so it can poll /progress/{turn_id} while the
     # request is still in flight (the turn itself returns nothing until it is finished). Absent when
     # the caller does not want progress.
+    turn_id: str = ""
+
+
+class ClarifyAnswerRequest(BaseModel):
+    """POST /{session_id}/clarify: the learner's answer to the question /start (or a previous call
+    here) returned. Nothing else -- the backend already has the objective and the Q&A so far, keyed
+    on the session id alone (see db.LearnSession.clarify_history)."""
+
+    answer: str
     turn_id: str = ""
 
 
@@ -54,10 +57,10 @@ class PageResponse(BaseModel):
 
 
 class StartResponse(BaseModel):
-    """/start runs agent.clarify first, deterministically, before ever creating a session: `ready`
-    says which of the two outcomes this is. Not ready -- `question` is set, `session_id`/`page` are
-    not, and nothing was created; call /start again with the same objective and `history` plus this
-    answer appended. Ready -- the roadmap turn actually ran, same as the old /start response."""
+    """What /start and POST /{session_id}/clarify both return: `ready` says which of two outcomes
+    this is. Not ready -- `question` is set, `page` is not; answer it with POST /{session_id}/clarify
+    (the session already exists by then, so `session_id` is set either way). Ready -- the roadmap
+    turn actually ran and `page` is the result."""
 
     ready: bool
     question: str | None = None
