@@ -33,6 +33,46 @@ def test_answer_wakes_the_blocked_thread_with_the_right_text():
     assert snap is not None
     assert snap["steps"][-1]["kind"] == "question"
     assert snap["steps"][-1]["answered"] is True
+    assert snap["steps"][-1]["answer"] == "Python"
+
+
+def test_a_second_question_leaves_the_first_ones_answer_readable():
+    """The frontend builds its "conversation" history by scanning every past question step (see
+    ActivityFeed's `history`), so a later ask_human call must not erase what an earlier one learned."""
+    progress.start("t1b", owner_id=1)
+
+    def asker(question: str, reply: str):
+        def run():
+            progress.ask("t1b", question, timeout=5)
+        thread = threading.Thread(target=run)
+        thread.start()
+        for _ in range(200):
+            if progress.answer("t1b", reply):
+                break
+        else:
+            raise AssertionError("answer() never found a pending question to answer")
+        thread.join(timeout=5)
+
+    asker("Which language?", "Python")
+    progress.step("t1b", "Reading the objective some more", kind="think")
+    asker("Have you programmed before?", "Yes, professionally")
+
+    snap = progress.snapshot("t1b", 1)
+    assert snap is not None
+    questions = [s for s in snap["steps"] if s["kind"] == "question"]
+    assert [(q["text"], q["answer"]) for q in questions] == [
+        ("Which language?", "Python"),
+        ("Have you programmed before?", "Yes, professionally"),
+    ]
+
+
+def test_an_unanswered_question_carries_no_answer_text():
+    progress.start("t1c", owner_id=1)
+    assert progress.ask("t1c", "Which language?", timeout=0.05) is None
+    snap = progress.snapshot("t1c", 1)
+    assert snap is not None
+    assert snap["steps"][-1]["answered"] is True
+    assert "answer" not in snap["steps"][-1]
 
 
 def test_answering_a_turn_with_nothing_pending_is_a_no_op():

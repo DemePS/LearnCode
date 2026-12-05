@@ -144,6 +144,45 @@ main {
   margin: 12px 0 0;
 }
 
+/* A past ask_human exchange, shown above the active question (see QuestionPrompt's `history`).
+ * Reuses the same bubble shapes as the Ask AI widget's own history so the two "agent asks, learner
+ * answers" surfaces in the app read as one visual language. */
+.question-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 16px 0 20px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.question-turn {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.question-turn .q {
+  align-self: flex-start;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 10px 10px 10px 2px;
+  padding: 8px 12px;
+  font-size: 0.9rem;
+  max-width: 85%;
+}
+
+.question-turn .a {
+  align-self: flex-end;
+  background: var(--accent);
+  color: white;
+  border-radius: 10px 10px 2px 10px;
+  padding: 8px 12px;
+  font-size: 0.9rem;
+  max-width: 85%;
+}
+
 .objective-form textarea,
 .question-prompt textarea {
   width: 100%;

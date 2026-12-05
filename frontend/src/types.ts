@@ -89,6 +89,8 @@ export interface ProgressStep {
   done?: boolean;
   error?: string;
   answered?: boolean;
+  /** The learner's own reply, once answered -- empty while still pending. */
+  answer?: string;
 }
 
 export interface ProgressResponse {
@@ -158,6 +160,9 @@ export interface AdminSessionDetail {
 export interface SessionSummary {
   id: string;
   objective: string;
+  /** The roadmap's own short title for this project, shown instead of the raw objective where there
+   * is one. Null until the roadmap turn has completed. */
+  title: string | null;
   updated_at: string;
 }
 

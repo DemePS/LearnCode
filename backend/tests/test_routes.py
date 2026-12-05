@@ -334,6 +334,9 @@ def test_session_list_is_newest_first(client, as_user):
     listing = client.get("/api/learn").json()["sessions"]
     assert [s["id"] for s in listing] == [first, second]
     assert listing[0]["objective"] == "older"
+    # Both sessions' roadmap turns ran (the mock agent always answers the same roadmap), so both
+    # picked up its title -- proving /start's own roadmap turn is what sets it, not just store.py.
+    assert listing[0]["title"] == listing[1]["title"] == "Build a tiny URL shortener"
 
 
 def test_another_user_cannot_read_act_or_ask(client, as_user):

@@ -42,6 +42,10 @@ class ProgressStep(BaseModel):
     # Only meaningful for kind="question" (an ask_human call): False while the frontend should show
     # the answer form, True once the learner has answered (or the question timed out).
     answered: bool = False
+    # The learner's own reply, once answered (see progress.py's ask()) -- empty while still pending,
+    # and empty forever if the question timed out unanswered. Lets the frontend show a past question
+    # alongside what was actually said back, as a conversation, rather than just "answered: true".
+    answer: str = ""
 
 
 class ProgressResponse(BaseModel):
@@ -64,6 +68,12 @@ class SessionSummary(BaseModel):
 
     id: str
     objective: str
+    # The roadmap turn's own short title for this project (see store.set_title), shown instead of the
+    # raw objective where there is one -- a learner's stated objective can run to a full paragraph,
+    # and the agent already writes a concise title for the roadmap page itself. None until that turn
+    # has completed (a session can exist with no roadmap yet -- the very first request creates the row
+    # before the turn ever runs), so the frontend falls back to `objective` until then.
+    title: str | None = None
     updated_at: datetime
 
 

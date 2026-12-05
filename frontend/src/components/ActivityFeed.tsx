@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { answerQuestion, getProgress } from "../api";
 import { QuestionPrompt } from "./QuestionPrompt";
+import type { AnsweredQuestion } from "./QuestionPrompt";
 import type { ProgressStep } from "../types";
 
 /** The full-screen "a turn is running" view.
@@ -95,9 +96,19 @@ export function ActivityFeed({
   // the server waiting for this exact answer, so the spinner would be lying -- nothing proceeds
   // until the learner replies.
   if (last?.kind === "question" && !last.answered) {
+    // Every question this turn already asked and got answered, in order -- the current (still
+    // pending) one is the last of `steps`, so it is never included here.
+    const history: AnsweredQuestion[] = steps
+      .filter((s) => s.kind === "question" && s.answered)
+      .map((s) => ({ question: s.text, answer: s.answer ?? "" }));
     return (
       <QuestionPrompt
+        // Remounts on a genuinely new question (never on a repeat poll of the same one, so typing
+        // mid-poll survives): without this, a second ask_human call in the same turn left whatever
+        // the learner had typed for the first question sitting in the new question's own textarea.
+        key={last.text}
         question={last.text}
+        history={history}
         submitting={submitting}
         onAnswer={async (text) => {
           setSubmitting(true);

@@ -85,7 +85,7 @@ export function ProjectList({
         {(sessions ?? []).map((s) => (
           <li key={s.id} className="project-row">
             <button className="project-open" onClick={() => onOpen(s.id)}>
-              <span className="project-objective">{s.objective}</span>
+              <span className="project-objective">{s.title ?? s.objective}</span>
               <span className="project-meta">
                 {ago(s.updated_at)}
                 {s.id === currentSessionId && " · open now"}

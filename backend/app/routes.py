@@ -110,7 +110,7 @@ async def list_sessions(user: User = Depends(current_user)) -> SessionListRespon
     rows = await run_in_threadpool(store.sessions_for, user.id)
     return SessionListResponse(
         sessions=[
-            SessionSummary(id=r.id, objective=r.objective, updated_at=r.updated_at)
+            SessionSummary(id=r.id, objective=r.objective, title=r.title, updated_at=r.updated_at)
             for r in rows
         ]
     )

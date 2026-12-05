@@ -150,6 +150,12 @@ def ask(turn_id: str, question: str, *, timeout: float = 1800.0) -> str | None:
             entry.pop("pending_question", None)
             if entry["steps"]:
                 entry["steps"][-1]["answered"] = True
+                # Kept on the step (not just used to unblock this thread) so the frontend can show the
+                # learner's own reply next to the question it answered, as a conversation -- without
+                # this, a second ask_human call in the same turn would make the first question's
+                # answer disappear from what the browser can ever see again.
+                if answered:
+                    entry["steps"][-1]["answer"] = text
             entry["updated"] = time.time()
     return text if answered else None
 

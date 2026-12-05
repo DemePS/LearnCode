@@ -118,6 +118,21 @@ def test_ownership(store, user_factory):
     assert store.get_session(sid).user_id == alice
 
 
+def test_saving_the_roadmap_sets_the_sessions_title(store, user_factory):
+    uid = user_factory("alice", 1)
+    sid = store.new_session_id()
+    store.create_session(sid, uid, "i want to learn how to build a url shortener in python please")
+
+    assert store.get_session(sid).title is None
+    store.save_page(sid, {"title": "Build a tiny URL shortener", "blocks": [{"type": "roadmap"}]})
+
+    assert store.get_session(sid).title == "Build a tiny URL shortener"
+    # An exercise is not a roadmap -- its own, unrelated title must never overwrite it.
+    store.save_page(sid, {"title": "Exercise 1", "open_action": "open_ex1",
+                          "blocks": [{"type": "markdown"}]}, action="open_ex1")
+    assert store.get_session(sid).title == "Build a tiny URL shortener"
+
+
 def test_sessions_for_is_newest_first(store, user_factory):
     uid = user_factory("alice", 1)
     first = store.new_session_id()

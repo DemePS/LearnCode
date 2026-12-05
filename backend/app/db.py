@@ -91,6 +91,9 @@ class LearnSession(Base):
     id: Mapped[str] = mapped_column(String(32), primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
     objective: Mapped[str] = mapped_column(String(2000), nullable=False)
+    # The roadmap turn's own short title for this project (see store.set_title), null until that turn
+    # completes -- the row exists from /start, before the roadmap has ever run.
+    title: Mapped[str | None] = mapped_column(String(300), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))
 
@@ -183,14 +186,19 @@ def configure(url: str | None = None) -> None:
 
 def _ensure_columns() -> None:
     """One-off migration for columns a running deployment's table already has but the current model
-    doesn't: create_all() only creates missing TABLES, it never alters one that's already there, so
-    without this a column retired from the model would linger forever on the RDS Postgres instance in
-    production (and on any local sqlite db from before the retirement) -- dead weight no ORM query
-    ever reads but that stays in every row forever otherwise.
+    doesn't, or vice versa: create_all() only creates missing TABLES, it never alters one that's
+    already there, so without this a column retired from the model would linger forever on the RDS
+    Postgres instance in production (and on any local sqlite db from before the retirement) -- dead
+    weight no ORM query ever reads but that stays in every row forever otherwise -- and a column the
+    model just gained (like `title` below) would never exist there at all, making every query against
+    it fail on a deployment that predates this change.
 
-    Currently drops clarify_question/clarify_history, left over from a deterministic pre-roadmap
-    clarifying pass that no longer exists (see git history): the agent now asks whatever it needs
-    with the ask_human tool, inside the roadmap turn itself, so nothing persists that state anymore."""
+    Drops clarify_question/clarify_history, left over from a deterministic pre-roadmap clarifying pass
+    that no longer exists (see git history): the agent now asks whatever it needs with the ask_human
+    tool, inside the roadmap turn itself, so nothing persists that state anymore.
+
+    Adds `title`, nullable so every row already there (including ones from before this column existed)
+    reads back as None rather than failing -- store.sessions_for falls back to `objective` for those."""
     inspector = inspect(_engine)
     if "learn_sessions" not in inspector.get_table_names():
         return  # create_all(), right before this runs, is about to make the whole table from scratch
@@ -199,6 +207,8 @@ def _ensure_columns() -> None:
         for column in ("clarify_question", "clarify_history"):
             if column in existing:
                 conn.exec_driver_sql(f"ALTER TABLE learn_sessions DROP COLUMN {column}")
+        if "title" not in existing:
+            conn.exec_driver_sql("ALTER TABLE learn_sessions ADD COLUMN title VARCHAR(300)")
 
 
 def _ready() -> sessionmaker[Session]:
