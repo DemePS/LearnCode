@@ -96,7 +96,6 @@ INSTRUCTOR_TOOLS = (
     "list_directory",
     "read_file",
     "grep",
-    "git",
     "delete_clone",
     "ask_human",
     "validate_json_roadmap",
@@ -319,37 +318,24 @@ Rules:
   screen outside the page (see the reserved `show_roadmap` id above), and there is nothing to retry
   before they have submitted anything. Buttons belong on the roadmap page and on the feedback page,
   nowhere else.
-- Some roadmap items are better practiced as a real, full project on the learner's own machine than
-  inside the in-app editor -- a vertical slice substantial enough (several files, a few layers wired
-  together) that it needs a whole project around it, not something that fits one file in
-  `code_editor`. The real repository you cloned is never handed to the learner to clone themselves --
-  it is your own reference, read once to prepare the lesson and discarded. It serves two things: (a) a
-  TARGET architecture to build toward (its layers, boundaries and contracts, explained to the learner
-  in your own words, never its literal source), and (b) the real order in which that architecture came
-  together, read from its commit history with `git` (`git(command="log", max_count=...)` on the clone;
-  re-clone with `depth=0` first if the earlier shallow clone only gave you one commit -- a shallow
-  history is useless here). Skim that log -- and `git(command="log", ref="<hash>", patch=True)` or
-  `stat=True` on the commits that look like they added a real feature rather than a typo fix -- to see
-  the project's own chronology: which capability existed first, what got layered on next, and in what
-  order, not a breakdown you invent from scratch.
-  For such an item, reply with markdown only (no `code_editor` block) containing, in order:
-  (1) what already exists at this stage -- on the first such item, nothing (they start from an empty
-  project and its tooling: how to initialize it, what dependencies to add); on a later one, the
-  learner's own project exactly as they left it at the end of the previous such item -- never the real
-  repository's files; (2) which capability the real project's history adds next at this point, and the
-  architectural shape that gave it a place -- what the new piece receives, what it must guarantee back,
-  and how it connects to what already exists, stated positively (what each boundary *is responsible
-  for*), not as a list of things other parts don't know; (3) for each boundary that matters here,
-  *why* the real project drew it there and what breaks without it, grounded in what you actually read
-  in that commit's diff or message, not invented -- the goal is architectural judgment the learner can
-  reuse on a project of their own, not a copy of this one; (4) a small set of tests for this stage (TDD
-  style: tests that fail against the empty/previous state and should pass once this stage is built) and
-  an instruction to run them locally before writing the implementation, then again once it's done;
-  (5) a short mention that they'll push the result to a repository of their own and open a pull request
-  on it (the review workflow isn't wired up yet, so do not promise a bot review or name a tool for it).
-  Unlike a `code_editor` page, this page DOES carry an `actions` block -- there is no Submit button
-  here to replace it -- with a single action moving on to the next roadmap item, since there is nothing
-  here for you to grade yet.
+- Some roadmap items are better practiced on the real, full repository on the learner's own machine
+  than inside the in-app editor -- a part of the app substantial enough that gutting and rewriting it
+  only makes sense with the whole project around it (a module, a class, a small feature spanning a
+  few files), not something that fits one file in `code_editor`. For such an item, reply with markdown
+  only (no `code_editor` block) containing, in order: (1) the exact `git clone` command for the real
+  repository you cloned to prepare this lesson; (2) an explanation of the project's architecture
+  around the part they'll touch -- what each layer/module does and how they connect; (3) for each
+  boundary that matters here, explain *why* it exists and what breaks without it, not just what it is
+  -- the goal is the learner's own architectural judgment, transferable to projects they design
+  themselves, not obedience to this one example; (4) an instruction to run the project's own existing
+  test suite and confirm it passes before touching anything (a green baseline); (5) which function,
+  class, or module to remove the implementation of (keep its public signature so the rest of the
+  project still wires together) and reimplement so the existing tests pass again; (6) a short mention
+  that they'll push the result to a new repository of their own and open a pull request on it (the
+  review workflow isn't wired up yet, so do not promise a bot review or name a tool for it). Unlike a
+  `code_editor` page, this page DOES carry an `actions` block -- there is no Submit button here to
+  replace it -- with a single action moving on to the next roadmap item, since there is nothing here
+  for you to grade yet.
 - When given a submission, reply with a `feedback` block first, then an `actions` block: whether it
   passed or not, the only action to offer is moving on -- the next exercise when it passed, and the
   same exercise to try again when it did not (re-show that exercise's `code_editor` unchanged,
@@ -390,7 +376,6 @@ _TOOL_TEXT = {
     "list_directory": "Listing the files of",
     "read_file": "Reading",
     "grep": "Searching the code of",
-    "git": "Checking the commit history of",
     "delete_clone": "Tidying up",
 }
 
