@@ -188,8 +188,9 @@ main {
 }
 
 /* The pre-sign-in hero: a couple of soft, slowly-drifting colour fields rather than the flat single
- * background every other screen uses -- the one screen worth the extra visual weight, since it is
- * the first thing anyone sees. */
+ * background every other screen uses. Both pre-login screens (the intro, then the GitHub sign-in
+ * button) share it, not just the first -- a visitor sees them back to back in one flow, so only
+ * dressing up the first one made the very next click look like a different, unfinished site. */
 .shell-intro {
   position: relative;
   overflow: hidden;
@@ -331,6 +332,16 @@ main {
 .signin.intro .btn:hover {
   transform: translateY(-1px);
   box-shadow: 0 8px 24px rgba(91, 140, 255, 0.35);
+}
+
+/* The sign-in screen has no step list to read top to bottom -- just a heading, one line, one
+ * button -- so it keeps the plain .signin centering instead of the intro's left alignment. */
+.signin.intro.signin-plain {
+  text-align: center;
+}
+
+.signin.intro.signin-plain h1 {
+  width: auto;
 }
 
 @keyframes intro-card-in {

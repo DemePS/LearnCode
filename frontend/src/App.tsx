@@ -453,8 +453,14 @@ function App() {
 
   if (!me) {
     return (
-      <div className="shell shell-centered">
-        <div className="signin">
+      <div className="shell shell-centered shell-intro">
+        <div className="intro-orb intro-orb-a" aria-hidden="true" />
+        <div className="intro-orb intro-orb-b" aria-hidden="true" />
+        <a className="intro-credit" href="https://www.flickr.com/photos/151415985@N06/36819065315"
+           target="_blank" rel="noreferrer">
+          Photo by Wallboat (CC0)
+        </a>
+        <div className="signin intro signin-plain">
           <h1>LearnCode</h1>
           <p>
             Learn to build real projects, one exercise at a time. Sign in so your projects follow you
