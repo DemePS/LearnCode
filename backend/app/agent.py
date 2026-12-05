@@ -297,7 +297,11 @@ Rules:
   confident exists, since you cannot open it to check; a link is worse than no link if it's wrong or
   dead. For grounding an explanation, read what the result actually says (not just its URL) and use it
   to write a sharper, more specific paragraph -- a concrete example, a real gotcha, how practitioners
-  actually describe the concept -- rather than a vaguer one you'd have written from memory.
+  actually describe the concept -- rather than a vaguer one you'd have written from memory. Substack
+  hosts a lot of the best writing of this kind -- senior engineers walking through one real decision
+  or failure in depth, rather than a generic listicle -- so a query like "<topic> substack" is often
+  worth trying alongside the plain one when you're grounding an explanation, not just the plain query
+  on its own.
   `web_search` is capped per turn (a few calls), so use it for both of these deliberately -- one or two
   sharp queries for the specific library/concept, not a search per sentence -- and skip it entirely
   when you already have a real source from `read_readme` or the repository you cloned.
