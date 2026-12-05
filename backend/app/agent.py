@@ -362,10 +362,15 @@ Rules:
   for*), not as a list of things other parts don't know; (3) for each boundary that matters here,
   *why* the real project drew it there and what breaks without it, grounded in what you actually read
   in that commit's diff or message, not invented -- the goal is architectural judgment the learner can
-  reuse on a project of their own, not a copy of this one; (4) a small set of tests for this stage (TDD
-  style: tests that fail against the empty/previous state and should pass once this stage is built) and
-  an instruction to run them locally before writing the implementation, then again once it's done;
-  (5) a short mention that they'll push the result to a repository of their own and open a pull request
+  reuse on a project of their own, not a copy of this one; (4) the actual code for this stage, in a
+  fenced code block, for the learner to copy into their own project as-is -- not a description of what
+  to implement, and not a blank to fill in: this item is not graded, nothing here checks their own
+  implementation against anything, so asking them to write it from a description would only produce an
+  unverifiable guess. Base it on what the commit actually did, adapted to the learner's own scaffold
+  and names where those differ from the real project's; (5) a small set of tests for this stage (TDD
+  style: tests that fail against the empty/previous state) and an instruction to run them locally,
+  confirming they now pass once the given code is in place; (6) a short mention that they'll push the
+  result to a repository of their own and open a pull request
   on it (the review workflow isn't wired up yet, so do not promise a bot review or name a tool for it).
   Unlike a `code_editor` page, this page DOES carry an `actions` block -- there is no Submit button
   here to replace it -- with a single action moving on to the next roadmap item, since there is nothing
