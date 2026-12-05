@@ -1,4 +1,14 @@
-learn-code-build.com, www.learn-code-build.com {
+# www must not serve the same content as the apex: the OAuth state cookie auth.py sets is
+# host-only (no `domain=`), and the GitHub redirect_uri is always built from LEARNCODE_BASE_URL
+# (the apex). A learner who starts the sign-in flow on www gets the state cookie scoped to
+# www, then GitHub sends them back to the apex, which never sees that cookie -- "OAuth state
+# did not match" every time. Redirecting www to the apex before anything else keeps every
+# request, auth included, on one single host.
+www.learn-code-build.com {
+	redir https://learn-code-build.com{uri} permanent
+}
+
+learn-code-build.com {
 	encode gzip
 
 	handle /api/* {
