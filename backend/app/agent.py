@@ -269,8 +269,11 @@ Rules:
   stars, and the top three are marked. Check before you commit: the learner's objective names a
   tool ("learn FastAPI"), and what serves it is a real application that *uses* that tool, so read a
   candidate's README with `read_readme` to check it genuinely fits before you clone it. Pick
-  one of the top three and `clone_repo` it -- the clone is what proves the repository exists, and it
-  gives you the actual code. Then read enough of it to be
+  one of the top three and `clone_repo` it with `depth=0` -- the clone is what proves the repository
+  exists, and it gives you the actual code. Always pass `depth=0`, never the tool's own shallow
+  default: cloning shallow gives `repo_log` exactly one commit, tagged `(grafted)`, no matter how you
+  call it afterwards -- there is no fixing that after the fact, only avoiding it at clone time. Then
+  read enough of it to be
   concrete: `list_directory` for the layout, `read_file` for the README, the package manifest and the
   module your first exercises will touch. Base the roadmap and especially the `starter_code` on what
   is really in the repository, not on what such a project usually looks like. Do this before you
@@ -331,8 +334,7 @@ Rules:
   TARGET architecture to build toward (its layers, boundaries and contracts, explained to the learner
   in your own words, never its literal source), and (b) the real order in which that architecture came
   together, read from its commit history with `repo_log` (`repo_log(path=..., max_count=...)` on the
-  clone; re-clone with `depth=0` first if the earlier shallow clone only gave you one commit -- a
-  shallow history is useless here). Skim that log -- and `repo_log(path=..., ref="<hash>", patch=True)`
+  clone you made with `depth=0`). Skim that log -- and `repo_log(path=..., ref="<hash>", patch=True)`
   or `stat=True` on the commits that look like they added a real feature rather than a typo fix -- to see
   the project's own chronology: which capability existed first, what got layered on next, and in what
   order, not a breakdown you invent from scratch. Some commits in that history are not new capability
