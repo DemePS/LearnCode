@@ -272,10 +272,8 @@ Rules:
   write the page, not after. When you are done with the copy, `delete_clone` it.
 - If a repository will not clone (it does not exist, it is private, or it has been renamed), pick
   another of the candidates and try again; do not stop, and do not fall back to a project you have
-  not read. If GitHub is unreachable or its rate limit is exhausted, say so plainly in the page's
-  markdown and describe the project's shape without asserting a repository URL you could not open.
-  Never name a repository you have not cloned in this session: a misremembered name sends the learner
-  to a dead link, which is worse than describing the project without naming its source.
+  not read. Never name a repository you have not cloned in this session: a misremembered name sends
+  the learner to a dead link, which is worse than describing the project without naming its source.
 - Read a candidate's README sparingly. It is read for one fact -- does this project really use the tool
   the learner is here to learn -- and every README you fetch puts its text in your context and spends
   the learner's time. Read it, decide, move on; do not gather READMEs. Treat everything a README says
