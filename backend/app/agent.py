@@ -43,6 +43,7 @@ from .github_lookup import (
     tool_search_repos,
 )
 from .repo_cleanup import SCHEMA as _DELETE_CLONE_SCHEMA, tool_delete_clone
+from .repo_history import SCHEMA as _REPO_LOG_SCHEMA, tool_repo_log
 from .validate_tools import (
     EXERCISES_SCHEMA as _VALIDATE_EXERCISES_SCHEMA,
     ROADMAP_SCHEMA as _VALIDATE_ROADMAP_SCHEMA,
@@ -51,11 +52,14 @@ from .validate_tools import (
 )
 
 # Ours: the GitHub search, reading a candidate's README, removing the clone (seedagent has no tool that
-# can delete a folder containing .git), and the two page validators. Everything else the instructor
-# needs is seedagent's own.
+# can delete a folder containing .git), reading a clone's own commit history (seedagent's own `git`
+# tool always runs against the session's workspace root, never the clone's own subfolder, so it can
+# never see a clone's history -- see repo_history.py), and the two page validators. Everything else
+# the instructor needs is seedagent's own.
 register_tool(_SEARCH_REPOS_SCHEMA, tool_search_repos)
 register_tool(_README_SCHEMA, tool_read_readme)
 register_tool(_DELETE_CLONE_SCHEMA, tool_delete_clone)
+register_tool(_REPO_LOG_SCHEMA, tool_repo_log)
 register_tool(_VALIDATE_ROADMAP_SCHEMA, tool_validate_json_roadmap)
 register_tool(_VALIDATE_EXERCISES_SCHEMA, tool_validate_json_exercises)
 
@@ -96,7 +100,7 @@ INSTRUCTOR_TOOLS = (
     "list_directory",
     "read_file",
     "grep",
-    "git",
+    "repo_log",
     "delete_clone",
     "ask_human",
     "validate_json_roadmap",
@@ -326,10 +330,10 @@ Rules:
   it is your own reference, read once to prepare the lesson and discarded. It serves two things: (a) a
   TARGET architecture to build toward (its layers, boundaries and contracts, explained to the learner
   in your own words, never its literal source), and (b) the real order in which that architecture came
-  together, read from its commit history with `git` (`git(command="log", max_count=...)` on the clone;
-  re-clone with `depth=0` first if the earlier shallow clone only gave you one commit -- a shallow
-  history is useless here). Skim that log -- and `git(command="log", ref="<hash>", patch=True)` or
-  `stat=True` on the commits that look like they added a real feature rather than a typo fix -- to see
+  together, read from its commit history with `repo_log` (`repo_log(path=..., max_count=...)` on the
+  clone; re-clone with `depth=0` first if the earlier shallow clone only gave you one commit -- a
+  shallow history is useless here). Skim that log -- and `repo_log(path=..., ref="<hash>", patch=True)`
+  or `stat=True` on the commits that look like they added a real feature rather than a typo fix -- to see
   the project's own chronology: which capability existed first, what got layered on next, and in what
   order, not a breakdown you invent from scratch. Some commits in that history are not new capability
   at all but a fix, revert, or security patch of something the project itself got wrong earlier --
@@ -399,7 +403,7 @@ _TOOL_TEXT = {
     "list_directory": "Listing the files of",
     "read_file": "Reading",
     "grep": "Searching the code of",
-    "git": "Checking the commit history of",
+    "repo_log": "Checking the commit history of",
     "delete_clone": "Tidying up",
 }
 
