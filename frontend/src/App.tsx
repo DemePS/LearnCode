@@ -492,13 +492,15 @@ function App() {
             >
               My projects
             </button>
-            <span className="user">
-              {me.avatar_url && <img className="avatar" src={me.avatar_url} alt="" />}
-              <span className="user-login">{me.login}</span>
-            </span>
-            <button className="btn btn-link" onClick={handleSignOut}>
-              Sign out
-            </button>
+            <div className="topbar-user">
+              <span className="user">
+                {me.avatar_url && <img className="avatar" src={me.avatar_url} alt="" />}
+                <span className="user-login">{me.login}</span>
+              </span>
+              <button className="btn btn-link topbar-signout" onClick={handleSignOut}>
+                Sign out
+              </button>
+            </div>
           </div>
         </header>
         <main>
@@ -533,13 +535,15 @@ function App() {
                 Admin
               </button>
             )}
-            <span className="user">
-              {me.avatar_url && <img className="avatar" src={me.avatar_url} alt="" />}
-              <span className="user-login">{me.login}</span>
-            </span>
-            <button className="btn btn-link" onClick={handleSignOut}>
-              Sign out
-            </button>
+            <div className="topbar-user">
+              <span className="user">
+                {me.avatar_url && <img className="avatar" src={me.avatar_url} alt="" />}
+                <span className="user-login">{me.login}</span>
+              </span>
+              <button className="btn btn-link topbar-signout" onClick={handleSignOut}>
+                Sign out
+              </button>
+            </div>
           </div>
         </header>
         <main>
@@ -636,13 +640,15 @@ function App() {
               Admin
             </button>
           )}
-          <span className="user">
-            {me.avatar_url && <img className="avatar" src={me.avatar_url} alt="" />}
-            <span className="user-login">{me.login}</span>
-          </span>
-          <button className="btn btn-link" onClick={handleSignOut}>
-            Sign out
-          </button>
+          <div className="topbar-user">
+            <span className="user">
+              {me.avatar_url && <img className="avatar" src={me.avatar_url} alt="" />}
+              <span className="user-login">{me.login}</span>
+            </span>
+            <button className="btn btn-link topbar-signout" onClick={handleSignOut}>
+              Sign out
+            </button>
+          </div>
         </div>
       </header>
       <main>
