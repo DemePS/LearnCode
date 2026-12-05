@@ -203,81 +203,22 @@ def page_for_action(session_id: str, action: str) -> dict | None:
         return row.payload if row is not None else None
 
 
-def set_exercise_draft(session_id: str, exercise_id: str, draft: str) -> dict | None:
-    """Record the learner's editor contents in the stored exercise for `exercise_id`, and return it.
+def exercise_page(session_id: str, open_action: str) -> dict | None:
+    """The stored exercise whose own open_action is this one, or None.
 
-    Keyed on the exercise's own id, not on the action that was clicked: an exercise is stored under its
-    open_action ("open_ex1") while the submit button sends a different id ("submit_ex1"), so looking up by
-    the clicked action found no row and silently dropped the code -- the learner's work vanished on
-    submit. The exercise_id is what both sides carry (the stored code_editor block, and the submit
-    payload), so it is the one reliable link.
-
-    The draft replaces only what the learner typed in the code editor; the exercise's own instructions,
-    starter_code and language are untouched, so re-opening the exercise shows what they wrote. Returns
-    None when no stored exercise has that id, which the caller answers with a turn (the exercise predates
-    this, or the id is not one of the roadmap's)."""
-    try:
-        ensure_session_id(session_id)
-    except ValueError:
-        return None
-    with db.session_scope() as s:
-        rows = (
-            s.query(db.Page)
-            .filter(db.Page.session_id == session_id, db.Page.kind != "error")
-            .order_by(db.Page.seq.desc())
-            .all()
-        )
-        for row in rows:
-            if _is_exercise(row.payload, exercise_id):
-                payload = dict(row.payload)
-                blocks = [dict(b) for b in payload.get("blocks") or []]
-                for block in blocks:
-                    if block.get("type") == "code_editor" and block.get("exercise_id") == exercise_id:
-                        block["draft"] = draft
-                payload["blocks"] = blocks
-                row.payload = payload  # reassigned rather than mutated: SQLAlchemy tracks the attribute
-                s.commit()
-                return payload
-        return None
-
-
-def _is_exercise(payload, exercise_id: str) -> bool:
-    """Whether a stored page is the exercise whose code editor carries this exercise_id."""
-    blocks = payload.get("blocks") if isinstance(payload, dict) else None
-    if not isinstance(blocks, list):
-        return False
-    return any(
-        isinstance(b, dict) and b.get("type") == "code_editor" and b.get("exercise_id") == exercise_id
-        for b in blocks
-    )
-
-
-def exercise_page(session_id: str, exercise_id: str) -> dict | None:
-    """The stored exercise whose code editor is `exercise_id`, or None."""
-    try:
-        ensure_session_id(session_id)
-    except ValueError:
-        return None
-    with db.session_scope() as s:
-        rows = (
-            s.query(db.Page)
-            .filter(db.Page.session_id == session_id, db.Page.kind != "error")
-            .order_by(db.Page.seq.desc())
-            .all()
-        )
-        for row in rows:
-            if _is_exercise(row.payload, exercise_id):
-                return row.payload
-        return None
+    An exercise is stored under its own open_action as soon as the roadmap turn writes it (see
+    save_pages), so this is exactly page_for_action -- kept as its own name because "open this
+    exercise" reads better than "the page for this action" at the call site."""
+    return page_for_action(session_id, open_action)
 
 
 def exercises(session_id: str) -> list[dict]:
     """Every stored exercise for this session, as the small row shape a list needs.
 
     The exercises were all written in one turn (the roadmap turn, while the clone was in context), so
-    they are the rows carrying an `open_action`; a page produced later by an action never is one. Read
-    newest-first and keep the first sighting of each exercise_id, so a re-generated exercise wins over
-    the one it replaced instead of both being listed."""
+    they are the rows carrying their own open_action (see db.classify_page); a page produced later by
+    an action never is one. Read newest-first and keep the first sighting of each open_action, so a
+    re-generated exercise wins over the one it replaced instead of both being listed."""
     try:
         ensure_session_id(session_id)
     except ValueError:
@@ -292,19 +233,10 @@ def exercises(session_id: str) -> list[dict]:
     seen: dict[str, dict] = {}
     for row in rows:
         payload = row.payload
-        for block in payload.get("blocks") or []:
-            if not isinstance(block, dict) or block.get("type") != "code_editor":
-                continue
-            exercise_id = block.get("exercise_id")
-            if not isinstance(exercise_id, str) or not exercise_id or exercise_id in seen:
-                continue
-            seen[exercise_id] = {
-                "exercise_id": exercise_id,
-                "title": payload.get("title") or "",
-                "file_name": block.get("file_name") or "",
-                "language": block.get("language") or "",
-                "open_action": payload.get("open_action") or row.action or "",
-            }
+        open_action = payload.get("open_action") if isinstance(payload, dict) else None
+        if not isinstance(open_action, str) or not open_action or open_action in seen:
+            continue
+        seen[open_action] = {"open_action": open_action, "title": payload.get("title") or ""}
     # The roadmap's order, not the newest-first read order: this list is shown as the project's
     # exercises, and reversing a reverse would put a re-generated exercise first.
     return list(reversed(list(seen.values())))

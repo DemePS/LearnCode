@@ -120,22 +120,23 @@ class Page(Base):
 
 
 def classify_page(page: dict) -> str:
-    """Which shape of page this is, from the block types alone.
+    """Which shape of page this is.
 
     The backend deliberately never interprets what a roadmap or an exercise *means* (the agent invents
     both at runtime -- see PAGE_SYSTEM_PROMPT). The one exception is this label, which exists only so
-    "show me the newest non-broken page" can tell a failure apart from a real screen. Order matters:
-    a feedback page carries an actions block and an exercise page may carry markdown, so the specific
-    block types are tested before the fallback."""
+    "show me the newest non-broken page" can tell a failure apart from a real screen. An exercise is
+    told apart by its own `open_action` (set only on the pages the roadmap turn writes alongside the
+    roadmap -- see store.save_pages), not by its block types: every exercise is markdown-and-actions,
+    the same shape a later action's own reply can have, so the block types alone cannot tell the two
+    apart. A roadmap block takes priority over open_action (the roadmap page itself never carries one,
+    so this is belt and braces)."""
     if page.get("_error"):
         return "error"
     types = {b.get("type") for b in page.get("blocks") or [] if isinstance(b, dict)}
     if "roadmap" in types:
         return "roadmap"
-    if "code_editor" in types:
+    if page.get("open_action"):
         return "exercise"
-    if "feedback" in types:
-        return "feedback"
     return "page"
 
 

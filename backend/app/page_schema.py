@@ -19,14 +19,6 @@ from typing import Annotated, Literal, Union
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-# Monaco ids only, because the editor highlights what it knows and renders anything else as uncoloured
-# plain text. "bash"/"zsh"/"sh" are the common mistake here: they are not ids.
-MONACO_LANGUAGES = {
-    "python", "javascript", "typescript", "shell", "dockerfile", "json", "yaml", "markdown",
-    "sql", "go", "rust", "java", "kotlin", "csharp", "cpp", "c", "php", "ruby", "html", "css",
-    "scss", "graphql", "plaintext",
-}
-
 # The UI's own persistent button, outside any page. Reserved because the learner's "Back to roadmap"
 # always sends exactly this, whether or not the page has a button carrying it.
 RESERVED_ACTION = "show_roadmap"
@@ -72,23 +64,6 @@ class Roadmap(_Strict):
     items: list[RoadmapItem] = Field(min_length=1)
 
 
-class CodeEditor(_Strict):
-    type: Literal["code_editor"]
-    exercise_id: str
-    file_name: str
-    language: str
-    instructions: str
-    starter_code: str = Field(min_length=1)
-    submit_action: str
-
-
-class Feedback(_Strict):
-    type: Literal["feedback"]
-    passed: bool
-    summary: str
-    details: str
-
-
 class ActionItem(_Strict):
     """A button the learner can press.
 
@@ -109,7 +84,7 @@ class Actions(_Strict):
 
 
 Block = Annotated[
-    Union[Markdown, StatRow, Roadmap, CodeEditor, Feedback, Actions],
+    Union[Markdown, StatRow, Roadmap, Actions],
     Field(discriminator="type"),
 ]
 
@@ -155,8 +130,8 @@ def _chat_problem(actions: list[str]) -> list[str]:
         return []
     return [f"  actions contain {', '.join(repr(a) for a in actions)}, which offer help rather than moving "
             f"the learner through the project. There is already an \"Ask AI\" button on screen at all "
-            f"times, and the explanation belongs in the feedback details: a button that promises the "
-            f"answer tells the learner to click instead of think."]
+            f"times for exactly that: a button on the page that promises the answer tells the learner "
+            f"to click instead of think."]
 
 
 def _describe_blocks(e: ValidationError, page_index: int | None = None) -> list[str]:
@@ -164,13 +139,13 @@ def _describe_blocks(e: ValidationError, page_index: int | None = None) -> list[
     where = f"page[{page_index}]" if page_index is not None else "page"
     out = []
     for err in e.errors():
-        # loc is like ("blocks", 2, "code_editor", "language") or ("blocks", 1) when the block's own
-        # "type" tag is unknown. Both are reported against the field path as the model wrote it.
+        # loc is like ("blocks", 2, "roadmap", "items") or ("blocks", 1) when the block's own "type"
+        # tag is unknown. Both are reported against the field path as the model wrote it.
         loc = [str(part) for part in err["loc"]]
         if err["type"] == "union_tag_invalid":
             tag = err.get("input", {}).get("type") if isinstance(err.get("input"), dict) else None
             out.append(f"  {where}.blocks[{loc[1]}] has type {tag!r}, which is not a block type. "
-                       f"Valid types: markdown, stat_row, roadmap, code_editor, feedback, actions.")
+                       f"Valid types: markdown, stat_row, roadmap, actions.")
             continue
         out.append(f"  {where}.{'.'.join(loc)}: {err['msg']}")
     return out
@@ -192,13 +167,6 @@ def validate_roadmap_page(payload: dict) -> list[str]:
         # A block that failed to parse cannot be inspected below (no typed object exists for it), but
         # its siblings can, so fall back to the parts of the payload that are shaped as expected and
         # report every problem in one pass rather than one problem per turn.
-        page = None
-        for index, block in enumerate(candidate.get("blocks", [])
-                                      if isinstance(candidate.get("blocks"), list) else []):
-            if isinstance(block, dict) and block.get("type") == "code_editor":
-                language = block.get("language")
-                if isinstance(language, str) and language not in MONACO_LANGUAGES:
-                    problems.append(_language_problem(language, f"page.blocks[{index}]"))
         for block in candidate.get("blocks", []) if isinstance(candidate.get("blocks"), list) else []:
             if isinstance(block, dict) and block.get("type") == "roadmap":
                 problems.extend(_roadmap_item_problems(block.get("items")))
@@ -210,17 +178,8 @@ def validate_roadmap_page(payload: dict) -> list[str]:
                         "to click, so no exercise can ever be opened.")
     for block in roadmaps:
         problems.extend(_roadmap_item_problems(block.items))
-    for index, block in enumerate(page.blocks):
-        if isinstance(block, CodeEditor) and block.language not in MONACO_LANGUAGES:
-            problems.append(_language_problem(block.language, f"page.blocks[{index}]"))
     problems.extend(_chat_problem(chat_like_actions(page)))
     return problems
-
-
-def _language_problem(language: str, where: str = "") -> str:
-    prefix = f"{where} " if where else ""
-    return (f"  {prefix}language {language!r} is not a Monaco language id, so it will render "
-            f"uncoloured. Use one of: {', '.join(sorted(MONACO_LANGUAGES))}.")
 
 
 def _roadmap_item_problems(items) -> list[str]:
@@ -267,22 +226,13 @@ def validate_exercises(payload: dict, roadmap: dict | None = None) -> list[str]:
         except ValidationError as e:
             problems.extend(_describe_blocks(e, index))
             continue
-        editors = [b for b in page.blocks if isinstance(b, CodeEditor)]
-        if not editors:
-            problems.append(f"  page[{index}] ({page.title!r}) has no \"code_editor\" block, so there "
-                            f"is nothing for the learner to write code in.")
-        for block in editors:
-            if not block.starter_code.strip():
-                problems.append(f"  page[{index}] ({page.title!r}) has an empty starter_code; it must "
-                                f"be a real minimal skeleton, never empty.")
-            if block.language not in MONACO_LANGUAGES:
-                problems.append(_language_problem(block.language, f"page[{index}]"))
-        if editors and any(isinstance(b, Actions) for b in page.blocks):
-            problems.append(f"  page[{index}] ({page.title!r}) has an \"actions\" block on an exercise "
-                            f"page. The learner presses the editor's own Submit button; the roadmap is "
-                            f"already reachable from the persistent button outside the page, and nothing "
-                            f"can be retried before they have submitted. Remove it -- buttons belong on "
-                            f"the roadmap page and on the feedback page.")
+        if not any(isinstance(b, Markdown) for b in page.blocks):
+            problems.append(f"  page[{index}] ({page.title!r}) has no \"markdown\" block, so there is "
+                            f"nothing for the learner to read or build from.")
+        if not any(isinstance(b, Actions) for b in page.blocks):
+            problems.append(f"  page[{index}] ({page.title!r}) has no \"actions\" block, so there is no "
+                            f"way for the learner to move on from it -- there is no editor's Submit "
+                            f"button here to replace it.")
         problems.extend(_chat_problem(chat_like_actions(page)))
 
     if isinstance(roadmap, dict):

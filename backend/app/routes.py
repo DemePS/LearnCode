@@ -229,42 +229,17 @@ async def act(session_id: str, body: ActionRequest, user: User = Depends(current
         return PageResponse(session_id=session_id, page=_public(page))
 
     # Opening an exercise the roadmap turn already wrote costs nothing: the page was generated while the
-    # cloned code was in context, so it is read back rather than regenerated. The draft is whatever the
-    # learner has typed so far -- absent until they submit -- and it is written into the stored exercise so
-    # coming back to it shows what they wrote, which is also what makes a retry land on their own code.
-    #
-    # Keyed on the exercise's own id, not on the clicked action: an exercise is stored under its open_action
-    # while its submit button sends a different id, so keying on the action dropped the code.
-    #
-    # Submitting is told apart by the *stored code editor's* submit_action, not by whether the payload
-    # carries code -- reopening an exercise sends its contents back too, and grading that again would burn
-    # a turn each time a learner looked at their own work. Matching on the editor's own id means a retry
-    # button works whichever action id the model invented for it: an unknown id that carries an editor the
-    # store already knows is an open, never a grade.
-    payload = body.payload if isinstance(body.payload, dict) else {}
-    exercise_id = payload.get("exercise_id")
-    submitting = False
-    if isinstance(exercise_id, str) and exercise_id:
-        stored = await run_in_threadpool(store.exercise_page, session_id, exercise_id)
-        if stored is not None:
-            editors = [b for b in stored.get("blocks", [])
-                       if isinstance(b, dict) and b.get("type") == "code_editor"]
-            submitting = any(b.get("submit_action") == action for b in editors)
-            if not submitting:
-                return PageResponse(session_id=session_id, page=_public(stored))
-            draft = payload.get("code")
-            if isinstance(draft, str):
-                await run_in_threadpool(store.set_exercise_draft, session_id, exercise_id, draft)
-    else:
-        stored = await run_in_threadpool(store.page_for_action, session_id, action)
-        if stored is not None:
-            return PageResponse(session_id=session_id, page=_public(stored))
+    # cloned code was in context, so it is read back rather than regenerated. Every exercise is stored
+    # under its own open_action (see store.save_pages), so this one lookup covers opening an exercise,
+    # going back to a previous one, and any other action the agent already answered and stored earlier.
+    stored = await run_in_threadpool(store.page_for_action, session_id, action)
+    if stored is not None:
+        return PageResponse(session_id=session_id, page=_public(stored))
 
-    # The feed's first line, before any tool has run. A submission is the one action with something
-    # specific to say -- the agent is reading the code the learner just wrote -- and the generic wording
-    # is wrong for every other case too, since these turns continue an existing project rather than
-    # starting from an objective.
-    opening = "Reviewing your code" if submitting else "Working out the next step"
+    # The feed's first line, before any tool has run. These turns continue an existing project rather
+    # than starting from an objective, so the generic wording fits every one of them -- there is no
+    # longer a submission to call out specially, since nothing in this app grades code anymore.
+    opening = "Working out the next step"
 
     message = (
         f"The learner triggered action '{action}' with payload:\n"

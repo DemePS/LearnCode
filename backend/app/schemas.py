@@ -73,13 +73,10 @@ class SessionListResponse(BaseModel):
 
 class ExerciseSummary(BaseModel):
     """One row of a project's exercise list -- what the learner needs to pick an exercise, without
-    the starter code (that arrives with the exercise itself). Read straight from stored pages, so
+    its full content (that arrives with the exercise itself). Read straight from stored pages, so
     listing exercises never costs a turn."""
 
-    exercise_id: str
     title: str
-    file_name: str
-    language: str
     open_action: str
 
 
