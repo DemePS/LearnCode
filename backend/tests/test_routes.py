@@ -98,16 +98,15 @@ def test_start_then_get_and_action(client, as_user, monkeypatch):
     assert fetched.json()["page"]["title"] == body["page"]["title"]
 
     # Opening exercise 1 is served from the stored exercise the roadmap turn generated: no model call, and
-    # the learner's code editor arrives with the starter_code the clone was still in context to write.
+    # the page already carries the full project files the clone was still in context to write.
     acted = client.post(f"/api/learn/{sid}/action",
                         json={"action": "open_ex1", "payload": {}, "turn_id": ""})
     assert acted.status_code == 200
     page = acted.json()["page"]
     assert page["title"] == "Exercise 1: Data model"
-    editor = next(b for b in page["blocks"] if b["type"] == "code_editor")
-    assert editor["file_name"] == "models.py"
-    assert "class Link" in editor["starter_code"]
-    assert "draft" not in page  # nothing typed yet
+    markdown = next(b for b in page["blocks"] if b["type"] == "markdown")
+    assert "class Link" in markdown["content"]
+    assert any(b["type"] == "actions" for b in page["blocks"])
 
     # Serving from storage deliberately writes no new page: the exercise row already exists, and saving a
     # copy on every open would grow the history for no gain. A plain reload therefore still shows the
@@ -138,34 +137,14 @@ def test_the_roadmap_and_exercises_have_their_own_read_only_paths(client, as_use
     listed = client.get(f"/api/learn/{sid}/exercises")
     assert listed.status_code == 200
     exercises = listed.json()["exercises"]
-    assert [e["exercise_id"] for e in exercises] == ["ex1", "ex2"]
-    assert exercises[0]["file_name"] == "models.py"
-    assert exercises[0]["language"] == "python"
-    # The list is what the roadmap shows, in roadmap order, and carries no starter code.
-    assert "starter_code" not in exercises[0]
+    assert [e["open_action"] for e in exercises] == ["open_ex1", "open_ex2"]
+    assert exercises[0]["title"] == "Exercise 1: Data model"
 
-    one = client.get(f"/api/learn/{sid}/exercises/ex1")
+    one = client.get(f"/api/learn/{sid}/exercises/open_ex1")
     assert one.status_code == 200
     assert one.json()["page"]["title"] == "Exercise 1: Data model"
-    editor = next(b for b in one.json()["page"]["blocks"] if b["type"] == "code_editor")
-    assert "class Link" in editor["starter_code"]
-
-
-def test_submit_then_read_the_exercise_path_returns_the_draft(client, as_user, monkeypatch):
-    """The draft is readable through the exercise's own path, which is how reopening shows the learner's
-    code rather than the skeleton."""
-    as_user()
-    monkeypatch.setattr(agent, "_grounding_note", lambda ui: None)
-    sid = client.post("/api/learn/start",
-                      json={"objective": "learn FastAPI", "history": []}).json()["session_id"]
-    client.post(f"/api/learn/{sid}/action", json={
-        "action": "submit_ex1",
-        "payload": {"exercise_id": "ex1", "file_name": "models.py", "code": "class Link:\n    pass\n"}})
-
-    reopened = client.get(f"/api/learn/{sid}/exercises/ex1")
-    assert reopened.status_code == 200
-    editor = next(b for b in reopened.json()["page"]["blocks"] if b["type"] == "code_editor")
-    assert editor["draft"] == "class Link:\n    pass\n"
+    markdown = next(b for b in one.json()["page"]["blocks"] if b["type"] == "markdown")
+    assert "class Link" in markdown["content"]
 
 
 def test_the_read_paths_are_private_and_404_on_nothing(client, as_user, monkeypatch):
@@ -215,66 +194,12 @@ def test_download_zips_the_workspace_but_skips_git_and_is_private(client, as_use
     assert client.get("/api/learn/not-a-real-session/download").status_code == 404
 
 
-def test_submitting_code_is_recorded_in_the_stored_exercise(client, as_user, monkeypatch):
-    as_user()
-    monkeypatch.setattr(agent, "_grounding_note", lambda ui: None)
-    sid = client.post("/api/learn/start",
-                      json={"objective": "learn FastAPI", "history": []}).json()["session_id"]
-    client.post(f"/api/learn/{sid}/action", json={"action": "open_ex1", "payload": {}})
-
-    # The submit button carries the editor with its own action id, the one the exercise's code_editor block
-    # was generated with, so it is told apart from a plain open of the same exercise.
-    submitted = client.post(f"/api/learn/{sid}/action", json={
-        "action": "submit_ex1",
-        "payload": {"exercise_id": "ex1", "file_name": "models.py", "code": "class Link:\n    pass\n"},
-    })
-    assert submitted.status_code == 200
-    # ...and it is graded rather than echoed back: the feedback page is what the learner asked for.
-    assert submitted.json()["page"]["blocks"][0]["type"] == "feedback"
-
-    # The draft lands in the exercise itself, so re-opening shows what they wrote...
-    reopened = client.post(f"/api/learn/{sid}/action",
-                           json={"action": "open_ex1", "payload": {}}).json()["page"]
-    assert reopened["blocks"][0]["draft"] == "class Link:\n    pass\n"
-    # ...and only the editor's contents: the exercise's own fields are untouched.
-    editor = next(b for b in reopened["blocks"] if b["type"] == "code_editor")
-    assert "class Link" in editor["starter_code"]
-
-
-def test_a_retry_button_reopens_the_exercise_even_with_an_invented_id(client, as_user, monkeypatch):
-    """A failed submission ends on a feedback page whose retry button reopens the exercise.
-
-    The model invents that button's id (the prompt asks it to reuse the roadmap's open_action, but nothing
-    forces it), so the click can carry an action the store has never seen. It still carries the exercise's
-    own exercise_id in its payload, and that is what decides: an id that is not the stored editor's
-    submit_action is an open, not a grade. Otherwise a retry would cost a whole turn -- and the learner
-    would be sent back to the model instead of to the code they had just written."""
-    as_user()
-    monkeypatch.setattr(agent, "_grounding_note", lambda ui: None)
-    sid = client.post("/api/learn/start",
-                      json={"objective": "learn FastAPI", "history": []}).json()["session_id"]
-    client.post(f"/api/learn/{sid}/action", json={"action": "open_ex1", "payload": {}})
-    code = "class Link:\n    pass\n"
-    client.post(f"/api/learn/{sid}/action", json={
-        "action": "submit_ex1", "payload": {"exercise_id": "ex1", "file_name": "x.py", "code": code}})
-
-    def fail_if_called(*args, **kwargs):
-        raise AssertionError("a retry button ran a turn instead of reopening the exercise")
-
-    monkeypatch.setattr(agent, "run_turn", fail_if_called)
-    retried = client.post(f"/api/learn/{sid}/action", json={
-        "action": "open_ex1_again", "payload": {"exercise_id": "ex1", "code": code}})
-    assert retried.status_code == 200
-    assert retried.json()["page"]["blocks"][0]["draft"] == code
-
-
 def test_the_feeds_first_line_names_the_turn(client, as_user, monkeypatch):
     """The feed's opening line must describe the turn it belongs to.
 
     It was hardcoded to "Thinking about your objective", which only fits the turn that writes a roadmap
-    from a fresh objective -- so a submission, where the learner has just handed in code and is waiting
-    for a verdict, was accompanied by a line about an objective. It reads as the agent having lost the
-    thread of what it is doing, right at the moment the learner most wants to know it hasn't."""
+    from a fresh objective -- every other turn (continuing on some action, whatever it is) gets the
+    generic "Working out the next step" instead, never a line borrowed from the roadmap turn."""
     as_user()
     monkeypatch.setattr(agent, "_grounding_note", lambda ui: None)
     openings = []
@@ -290,62 +215,14 @@ def test_the_feeds_first_line_names_the_turn(client, as_user, monkeypatch):
     monkeypatch.setattr(agent, "run_turn", spy)
     sid = client.post("/api/learn/start",
                       json={"objective": "learn FastAPI", "history": []}).json()["session_id"]
-    client.post(f"/api/learn/{sid}/action", json={"action": "open_ex1", "payload": {}})
-    client.post(f"/api/learn/{sid}/action", json={
-        "action": "submit_ex1", "payload": {"exercise_id": "ex1", "file_name": "x.py", "code": "x"}})
-    # An action that is neither an open nor a submit (the model invented it) still gets a line that is true
-    # of the turn, rather than one borrowed from the roadmap turn.
+    # Neither of these action ids was ever one of the roadmap's own open_actions, so both reach the
+    # spy instead of being served from storage.
+    client.post(f"/api/learn/{sid}/action", json={"action": "whatever_the_model_invented", "payload": {}})
     client.post(f"/api/learn/{sid}/action", json={"action": "explain_project", "payload": {}})
 
     assert openings[0] == "Thinking about your objective"
     assert all("objective" not in line.lower() for line in openings[1:]), openings
-    assert len(set(openings[1:])) >= 1 and openings[1] != openings[0]
-
-
-def test_a_submission_is_still_graded_when_it_carries_no_code(client, as_user, monkeypatch):
-    """A submit with nothing typed yet must still grade, not bounce back as a "reopen".
-
-    The store is asked which action submits, not whether a draft is present: an empty editor is a real
-    submission, and answering it from storage would show the learner their own blank code back."""
-    as_user()
-    monkeypatch.setattr(agent, "_grounding_note", lambda ui: None)
-    sid = client.post("/api/learn/start",
-                      json={"objective": "learn FastAPI", "history": []}).json()["session_id"]
-    client.post(f"/api/learn/{sid}/action", json={"action": "open_ex1", "payload": {}})
-
-    submitted = client.post(f"/api/learn/{sid}/action",
-                            json={"action": "submit_ex1", "payload": {"exercise_id": "ex1", "code": ""}})
-    assert submitted.json()["page"]["blocks"][0]["type"] == "feedback"
-    # An empty draft is recorded as an empty draft, so reopening shows the blank editor the learner left.
-    assert client.post(f"/api/learn/{sid}/action",
-                       json={"action": "open_ex1", "payload": {}}).json()["page"]["blocks"][0]["draft"] == ""
-
-
-def test_reopening_a_submitted_exercise_does_not_grade_it_again(client, as_user, monkeypatch):
-    """Opening an exercise that was already submitted must not run a turn.
-
-    Reopening sends the editor's contents back with it (that is how the draft survives), so "the payload
-    carries code" cannot mean "this is a submission": treating it as one ran a whole graded turn every
-    time a learner looked at work they had already handed in."""
-    as_user()
-    monkeypatch.setattr(agent, "_grounding_note", lambda ui: None)
-    sid = client.post("/api/learn/start",
-                      json={"objective": "learn FastAPI", "history": []}).json()["session_id"]
-    client.post(f"/api/learn/{sid}/action", json={"action": "open_ex1", "payload": {}})
-    code = "class Link:\n    pass\n"
-    client.post(f"/api/learn/{sid}/action", json={
-        "action": "submit_ex1",
-        "payload": {"exercise_id": "ex1", "file_name": "models.py", "code": code}})
-
-    def fail_if_called(*args, **kwargs):
-        raise AssertionError("reopening a submitted exercise ran a turn")
-
-    monkeypatch.setattr(agent, "run_turn", fail_if_called)
-    reopened = client.post(f"/api/learn/{sid}/action", json={
-        "action": "open_ex1",
-        "payload": {"exercise_id": "ex1", "file_name": "models.py", "code": code}})
-    assert reopened.status_code == 200
-    assert reopened.json()["page"]["blocks"][0]["draft"] == code
+    assert openings[1:] == ["Working out the next step", "Working out the next step"]
 
 
 def test_back_to_roadmap_is_navigation_not_a_turn(client, as_user, monkeypatch):
@@ -411,7 +288,7 @@ def test_an_unknown_action_still_runs_a_turn(client, as_user, monkeypatch):
     # from storage -- it has to reach the fake session and come back with whatever it produces.
     acted = client.post(f"/api/learn/{sid}/action", json={"action": "open_ex9", "payload": {}})
     assert acted.status_code == 200
-    assert "Feedback on exercise 1" in acted.json()["page"]["title"]
+    assert acted.json()["page"]["title"] == "Next step"
 
 
 def test_only_the_designing_turn_asks_for_grounding(client, as_user, monkeypatch):

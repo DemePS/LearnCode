@@ -30,31 +30,6 @@ export interface RoadmapBlock {
   items: RoadmapItem[];
 }
 
-export interface CodeEditorBlock {
-  type: "code_editor";
-  exercise_id: string;
-  file_name: string;
-  language: string;
-  instructions: string;
-  starter_code: string;
-  submit_action: string;
-  /** The learner's own code, written here on submit. Absent until they submit, and it is what
-   * re-opening the exercise shows instead of the starter code. It lives on the block, where the
-   * editor that owns it reads it -- not on the page. */
-  draft?: ExerciseDraft;
-}
-
-/** The learner's own code, stored on the exercise page. Null until they submit, and it is what
- * re-opening an exercise shows instead of the starter code. */
-export type ExerciseDraft = string | null | undefined;
-
-export interface FeedbackBlock {
-  type: "feedback";
-  passed: boolean;
-  summary: string;
-  details: string;
-}
-
 export interface ActionItem {
   /** The id the agent invented and gets back verbatim. The button's wording is derived from this
    * (see components/actionLabel.ts) -- `label` is only present on pages the agent wrote before it
@@ -81,8 +56,6 @@ export type Block =
   | MarkdownBlock
   | StatRowBlock
   | RoadmapBlock
-  | CodeEditorBlock
-  | FeedbackBlock
   | ActionsBlock
   | UnknownBlock;
 
@@ -90,6 +63,9 @@ export interface Page {
   title: string;
   subtitle?: string;
   blocks: Block[];
+  /** Present on every exercise page: the action id the roadmap uses to open it (see
+   * backend/app/page_schema.py's Page model). Absent on the roadmap page itself. */
+  open_action?: string;
 }
 
 export interface PageResponse {
@@ -189,13 +165,9 @@ export interface SessionListResponse {
   sessions: SessionSummary[];
 }
 
-/** One entry of GET /api/learn/{id}/exercises: enough to list a project's exercises and open one,
- * without the starter code (that arrives with the exercise itself). */
+/** One entry of GET /api/learn/{id}/exercises: enough to list a project's exercises and open one. */
 export interface ExerciseSummary {
-  exercise_id: string;
   title: string;
-  file_name: string;
-  language: string;
   open_action: string;
 }
 

@@ -336,7 +336,8 @@ Rules:
   never a resource you didn't verify exists.
 - The very first reply (the learner just stated their objective) must be a roadmap page: a short
   markdown intro to the project you propose, then a `roadmap` block with 6-12 items, "available" for
-  the first item and "locked" for the rest, plus an `actions` block to open the first exercise.
+  the first item and "locked" for the rest. No `actions` block here -- every roadmap item already
+  opens on its own when clicked, so a separate button to open the first exercise would only repeat it.
 - Every exercise is a real, full step built on the learner's own machine -- there is no code editor
   anywhere in this app, so there is nothing to submit and nothing to grade. If the learner gets stuck,
   the floating "Ask AI" button is where they go, not a page you write (see "Never add an action..."
@@ -411,8 +412,8 @@ Rules:
 - Never add an action whose purpose is just to ask you a question or get help ("ask a question",
   "get a hint", "chat with the agent" or similar) -- the learner already has a dedicated "Ask AI"
   button, always on screen, for exactly that, outside the page you return. Add an `actions` block to
-  the roadmap page and to every exercise page (to move on), never one whose only purpose is to open a
-  free-form chat.
+  every exercise page (to move on), never one whose only purpose is to open a free-form chat, and
+  never one on the roadmap page itself (see above).
 
 Side questions (floating help widget): the learner can ask a question or request a hint at any
 time, from wherever they currently are, without navigating away -- the message will tell you this is
@@ -769,8 +770,9 @@ def _streamed_send(ui: CaptureUI, message: str, attempts: int = _SEND_ATTEMPTS) 
 
     The Anthropic SDK assembles a streamed tool call's arguments while it streams and raises when the
     JSON it has been fed cannot be parsed -- a long page (an exercises payload with a dozen multi-line
-    starter_code strings) is where this bites, because a raw newline or tab inside a JSON string is
-    exactly the kind of byte the model can still emit. It is a transport-level failure: the reply never
+    markdown strings, each holding whole files) is where this bites, because a raw newline or tab
+    inside a JSON string is exactly the kind of byte the model can still emit. It is a transport-level
+    failure: the reply never
     became a message, so page validation never saw it, and the turn ends on the spot.
 
     Retrying is worth several attempts because the malformed byte is drawn fresh each time -- a later
@@ -1022,16 +1024,15 @@ def _split_exercises(payload: dict) -> TurnResult:
 
 def ask(workspace: Path, question: str, context: dict, github_token: str | None = None) -> str:
     """The floating help-widget side channel: answered in the same session (so it has the full
-    conversation -- what project, what exercise, what's already been submitted) but, per the "Side
-    questions" rule in PAGE_SYSTEM_PROMPT, as plain prose rather than a page -- so the answer can be
-    shown alongside whatever is currently on screen (an in-progress code_editor, say) without
-    replacing it or losing unsaved edits, unlike run_turn's page swap."""
+    conversation -- what project, what exercise) but, per the "Side questions" rule in
+    PAGE_SYSTEM_PROMPT, as plain prose rather than a page -- so the answer can be shown alongside
+    whatever is currently on screen without replacing it, unlike run_turn's page swap."""
     message = (
         "The learner asked a question via the floating help widget. This is a side question, not a "
         "page navigation: answer it in plain markdown prose only, per the \"Side questions\" rule -- "
         "do not return page JSON, and nothing about their current screen should need to change.\n\n"
         f"Question: {question}\n\n"
-        f"Context (their current exercise/code, if any): {json.dumps(context)}"
+        f"Context (their current exercise, if any): {json.dumps(context)}"
     )
     ui = CaptureUI(prefix=workspace.name)
     with github_lookup.use_token(github_token), _turn_slot(""):

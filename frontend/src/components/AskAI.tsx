@@ -17,28 +17,14 @@ const RUN_LOCALLY_QUESTION =
   "project, give me exact, copy-pasteable instructions: what to install, any environment setup " +
   "needed, and the precise commands to run it.";
 
-/** A floating help widget, present on every page once a session exists. Unlike the normal
- * action/page flow, asking a question (or a hint) never replaces the page on screen -- it answers
- * in its own panel, so an in-progress code editor's unsaved edits are never at risk. Sends along
- * whatever the learner is currently typing (via `currentCode`, lifted in App.tsx from CodeEditor's
- * onChange) so a hint can be grounded in their actual code, not just the exercise's starter code. */
-export function AskAI({
-  sessionId,
-  currentCode,
-}: {
-  sessionId: string;
-  currentCode: { exerciseId: string; fileName: string; code: string } | null;
-}) {
+/** A help bar, docked to the bottom of the screen and present on every page once a session exists.
+ * Unlike the normal action/page flow, asking a question (or a hint) never replaces the page on
+ * screen -- it answers in its own history, which grows upward above the input row when opened. */
+export function AskAI({ sessionId }: { sessionId: string }) {
   const [open, setOpen] = useState(false);
   const [question, setQuestion] = useState("");
   const [asking, setAsking] = useState(false);
   const [history, setHistory] = useState<Exchange[]>([]);
-
-  function context() {
-    return currentCode
-      ? { exercise_id: currentCode.exerciseId, file_name: currentCode.fileName, code: currentCode.code }
-      : {};
-  }
 
   async function send(q: string) {
     const text = q.trim();
@@ -48,7 +34,7 @@ export function AskAI({
     const exchange: Exchange = { question: text };
     setHistory((h) => [...h, exchange]);
     try {
-      const res = await askQuestion(sessionId, text, context());
+      const res = await askQuestion(sessionId, text, {});
       setHistory((h) => h.map((e) => (e === exchange ? { ...e, answer: res.answer } : e)));
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
@@ -60,80 +46,80 @@ export function AskAI({
 
   return (
     <div className="ask-ai">
+      <button
+        className="ask-ai-header"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        aria-label={open ? "Collapse Ask AI" : "Expand Ask AI"}
+      >
+        <span className="ask-ai-title">💬 Ask AI</span>
+        <span className="ask-ai-chevron" aria-hidden="true">{open ? "⌄" : "⌃"}</span>
+      </button>
       {open && (
-        <div className="ask-ai-panel">
-          <div className="ask-ai-header">
-            <span>Ask AI</span>
-            <button className="ask-ai-close" onClick={() => setOpen(false)} aria-label="Close">
-              ×
-            </button>
-          </div>
-          <div className="ask-ai-history">
-            {history.length === 0 && (
-              <p className="ask-ai-empty">
-                Ask a question about what you're building, or request a hint -- this won't change
-                what's on your screen or touch your code.
-              </p>
-            )}
-            {history.map((e, i) => (
-              <div className="ask-ai-exchange" key={i}>
-                <div className="ask-ai-question">{e.question}</div>
-                {e.answer && (
-                  <div className="ask-ai-answer">
-                    <Md>{e.answer}</Md>
-                  </div>
-                )}
-                {e.error && <div className="ask-ai-error">{e.error}</div>}
-                {!e.answer && !e.error && <div className="ask-ai-thinking">Thinking…</div>}
-              </div>
-            ))}
-          </div>
-          <div className="ask-ai-input-row">
-            <button
-              className="btn btn-secondary ask-ai-hint"
-              disabled={asking}
-              onClick={() => send(HINT_QUESTION)}
-            >
-              Give me a hint
-            </button>
-            <button
-              className="btn btn-secondary ask-ai-run-locally"
-              disabled={asking}
-              onClick={() => send(RUN_LOCALLY_QUESTION)}
-            >
-              How do I run this locally?
-            </button>
-            <a
-              className="btn btn-secondary ask-ai-download"
-              href={`/api/learn/${sessionId}/download`}
-              download
-            >
-              Download project
-            </a>
-          </div>
-          <form
-            className="ask-ai-input-row"
-            onSubmit={(e) => {
-              e.preventDefault();
-              send(question);
-            }}
-          >
-            <input
-              type="text"
-              value={question}
-              onChange={(e) => setQuestion(e.target.value)}
-              placeholder="Ask a question…"
-              disabled={asking}
-            />
-            <button className="btn btn-primary" type="submit" disabled={asking || !question.trim()}>
-              Ask
-            </button>
-          </form>
+        <div className="ask-ai-history">
+          {history.length === 0 && (
+            <p className="ask-ai-empty">
+              Ask a question about what you're building, or request a hint -- this won't change
+              what's on your screen.
+            </p>
+          )}
+          {history.map((e, i) => (
+            <div className="ask-ai-exchange" key={i}>
+              <div className="ask-ai-question">{e.question}</div>
+              {e.answer && (
+                <div className="ask-ai-answer">
+                  <Md>{e.answer}</Md>
+                </div>
+              )}
+              {e.error && <div className="ask-ai-error">{e.error}</div>}
+              {!e.answer && !e.error && <div className="ask-ai-thinking">Thinking…</div>}
+            </div>
+          ))}
         </div>
       )}
-      <button className="ask-ai-fab" onClick={() => setOpen((v) => !v)} aria-label="Ask AI">
-        {open ? "×" : "?"}
-      </button>
+      {open && (
+        <div className="ask-ai-input-row">
+          <button
+            className="btn btn-secondary ask-ai-hint"
+            disabled={asking}
+            onClick={() => send(HINT_QUESTION)}
+          >
+            Give me a hint
+          </button>
+          <button
+            className="btn btn-secondary ask-ai-run-locally"
+            disabled={asking}
+            onClick={() => send(RUN_LOCALLY_QUESTION)}
+          >
+            How do I run this locally?
+          </button>
+          <a className="btn btn-secondary ask-ai-download" href={`/api/learn/${sessionId}/download`} download>
+            Download project
+          </a>
+        </div>
+      )}
+      <form
+        className="ask-ai-input-row"
+        onSubmit={(e) => {
+          e.preventDefault();
+          send(question);
+        }}
+      >
+        <input
+          type="text"
+          value={question}
+          onChange={(e) => {
+            setQuestion(e.target.value);
+            if (!open) setOpen(true);
+          }}
+          onFocus={() => setOpen(true)}
+          placeholder="Ask a question about what you're building…"
+          disabled={asking}
+        />
+        <button className="btn btn-primary" type="submit" disabled={asking || !question.trim()}>
+          Ask
+        </button>
+      </form>
     </div>
   );
 }

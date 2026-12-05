@@ -18,7 +18,7 @@ import { PageRenderer } from "./components/PageRenderer";
 import { EMPTY_INDEX, indexRoadmap, type ExerciseIndex } from "./components/actionLabel";
 import { ProjectList } from "./components/ProjectList";
 import { navigate, routeForPath, type Route } from "./routes";
-import type { CodeEditorBlock, Me, Page, PageResponse } from "./types";
+import type { Me, Page, PageResponse } from "./types";
 
 /** The four steps on the pre-sign-in intro screen: an icon (plain inline SVG -- no image asset or
  * icon library, since nothing here is a screenshot of the real product), a title and the body text.
@@ -57,9 +57,9 @@ const INTRO_STEPS: { icon: JSX.Element; title: string; text: string }[] = [
         <path d="m10.5 16 1.5 1.5L15 14" />
       </svg>
     ),
-    title: "You write the code, it gives you feedback",
-    text: "Submit your attempt and get feedback on what to fix, exercise by exercise, until the "
-      + "project is done.",
+    title: "You write the code, on your own machine",
+    text: "Every exercise shows you the full project files to copy in, one small change left for "
+      + "you to make yourself, and the real commands to run -- with Ask AI there if you get stuck.",
   },
   {
     icon: (
@@ -115,9 +115,6 @@ function App() {
   const busy = running;
   const [error, setError] = useState<string | null>(null);
   const [resuming, setResuming] = useState(sessionId !== null);
-  const [currentCode, setCurrentCode] = useState<{ exerciseId: string; fileName: string; code: string } | null>(
-    null,
-  );
   // The turn the activity feed watches, set as the request that starts that turn is issued -- never
   // afterwards. Setting it only once the response came back meant the feed mounted for zero frames:
   // React batches the "stop running" update with it, so the feed was never visible at all.
@@ -128,13 +125,9 @@ function App() {
   const [route, setRoute] = useState<Route>(() => routeForPath(window.location.pathname));
   const showProjects = route.screen === "projects";
   const showAdmin = route.screen === "admin";
-  // What the running turn is doing, for the feed's headline. "Building your tailored project" only fits
-  // the roadmap turn; a submit grades the learner's own code against the exercise, and a retry reopens
-  // it, so one fixed title over all of them described the wrong thing for every turn but the first.
-  const [turnKind, setTurnKind] = useState<"design" | "grade" | "other">("design");
   // The roadmap's exercises, kept as the learner moves. Derived from `page` in one place rather than at
-  // every setPage, because the pages that need it most (a feedback page) are the ones that carry no
-  // roadmap: it is what lets "retry_ex_risk_gate" read as "Retry exercise 6" there.
+  // every setPage, because the pages that need it most (an exercise page) are the ones that carry no
+  // roadmap: it is what lets the "move on" button's own open_action read as "Exercise 6: ..." there.
   const [exerciseIndex, setExerciseIndex] = useState<ExerciseIndex>(EMPTY_INDEX);
   useEffect(() => {
     if (page) setExerciseIndex((previous) => indexRoadmap(page, previous));
@@ -271,12 +264,11 @@ function App() {
     }
   }
 
-  /** Remember which screen a project's page belongs at, so a reload reopens the same one. A page with
-   * a code editor is an exercise; a page with a roadmap is the roadmap; anything else (a feedback
-   * page) is the project's newest page. */
+  /** Remember which screen a project's page belongs at, so a reload reopens the same one. A page
+   * carrying its own open_action is an exercise; a page with a roadmap is the roadmap; anything else
+   * is the project's newest page. */
   function routeForPage(current: Page, id: string): Route {
-    const editor = current.blocks.find((b): b is CodeEditorBlock => b.type === "code_editor");
-    if (editor) return { screen: "exercise", sessionId: id, exerciseId: editor.exercise_id };
+    if (current.open_action) return { screen: "exercise", sessionId: id, exerciseId: current.open_action };
     if (current.blocks.some((b) => b.type === "roadmap")) return { screen: "roadmap", sessionId: id };
     return { screen: "project", sessionId: id };
   }
@@ -285,7 +277,6 @@ function App() {
     localStorage.setItem(SESSION_STORAGE_KEY, result.session_id);
     setSessionId(result.session_id);
     setPage(result.page);
-    setCurrentCode(null);
     // A new project starts on its roadmap, and the URL says so -- so a reload lands there rather
     // than on a bare /projects.
     const next = routeForPage(result.page, result.session_id);
@@ -321,40 +312,23 @@ function App() {
 
   async function handleAction(action: string, payload: Record<string, unknown> = {}) {
     if (!sessionId || busy) return;
-    // Most actions are answered from the database -- opening an exercise and going back to the roadmap
-    // never run a turn -- so the feed is mounted only when the page we are looking at says this click is
-    // the one that grades: the code editor's own submit_action. Showing it for every click left the feed
-    // polling an unknown turn and hiding the page until the answer arrived. When the page cannot tell
-    // (no code editor on it), it is shown, since a turn is then the likely outcome.
-    const editor = page?.blocks.find((b) => b.type === "code_editor") as CodeEditorBlock | undefined;
-    const graded = !editor || action === editor.submit_action;
+    // "Back to roadmap" always answers from the stored roadmap -- never a turn -- so it never needs
+    // the feed. Every other action might run a turn (the backend answers from storage when it already
+    // can, but the frontend has no way to tell in advance), so the feed is shown for those.
+    const graded = action !== SHOW_ROADMAP_ACTION;
     // One id, used for both the feed and the request: if they differed, the poll would watch a turn the
     // server never recorded. It is set before the await, because setting it after the response would
     // batch it with setRunning(false) and the feed would never be visible.
     const turn = graded ? newTurnId() : "";
     setTurnId(turn);
-    if (graded) {
-      // A submit is graded; a retry is served from the database by /action's own routing (so it never
-      // costs a turn), and anything else is the model doing something we cannot name -- which gets the
-      // neutral wording rather than a claim about what it is doing.
-      setTurnKind(editor && action === editor.submit_action ? "grade" : "other");
-      setRunning(true);
-    }
+    if (graded) setRunning(true);
     setError(null);
     try {
       const res = await sendAction(sessionId, action, payload, turn);
       setPage(res.page);
-      // The URL follows the page: a feedback page is not a screen of its own, so grading keeps the
-      // learner at the exercise's URL, and any deeper navigation they make is a real URL.
       const next = routeForPage(res.page, sessionId);
-      if (next.screen !== "exercise") {
-        navigate(next);
-        setRoute(next);
-      }
-      // Deliberately not clearing currentCode: the learner's submission is what they just handed in, and
-      // the feedback page only makes sense next to it (the help widget should still be able to talk about
-      // the code they are being graded on). It is replaced as soon as they type again, or when another
-      // page's editor mounts.
+      navigate(next);
+      setRoute(next);
     } catch (err) {
       setError(messageFor(err));
     } finally {
@@ -380,7 +354,6 @@ function App() {
     setPage(null);
     setObjective("");
     setError(null);
-    setCurrentCode(null);
     navigate({ screen: "objective" });
     setRoute({ screen: "objective" });
   }
@@ -396,7 +369,6 @@ function App() {
       localStorage.setItem(SESSION_STORAGE_KEY, id);
       setSessionId(id);
       setPage(res.page);
-      setCurrentCode(null);
       const next = routeForPage(res.page, id);
       navigate(next);
       setRoute(next);
@@ -559,16 +531,6 @@ function App() {
     );
   }
 
-  // What the feed says it is doing. Both lines must agree with what the turn actually is: the backend
-  // sends its own opening line for the feed ("Reviewing your code" for a submission), so a headline
-  // claiming something different above it would read as two unrelated processes.
-  const turnTitle =
-    turnKind === "grade"
-      ? "Evaluating your submission"
-      : turnKind === "other"
-        ? "Working on it"
-        : "Building your tailored project";
-
   if (!sessionId || !page) {
     if (running) {
       return (
@@ -658,18 +620,12 @@ function App() {
             is nothing worth reading underneath, and the one thing the learner needs is to see it is
             still going. */}
         {running ? (
-          <ActivityFeed turnId={turnId} active={running} title={turnTitle} />
+          <ActivityFeed turnId={turnId} active={running} title="Working on it" />
         ) : (
-          <PageRenderer
-            page={page}
-            onAction={handleAction}
-            submitting={busy}
-            index={exerciseIndex}
-            onCodeChange={(exerciseId, fileName, code) => setCurrentCode({ exerciseId, fileName, code })}
-          />
+          <PageRenderer page={page} onAction={handleAction} submitting={busy} index={exerciseIndex} />
         )}
       </main>
-      {!busy && <AskAI sessionId={sessionId} currentCode={currentCode} />}
+      {!busy && <AskAI sessionId={sessionId} />}
     </div>
   );
 }

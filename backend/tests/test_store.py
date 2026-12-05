@@ -26,8 +26,9 @@ def test_round_trip_and_seq_increments(store, user_factory):
     store.create_session(sid, uid, "learn fastapi")
 
     first = store.save_page(sid, {"title": "Roadmap", "blocks": [{"type": "roadmap"}]})
-    second = store.save_page(sid, {"title": "Ex 1", "blocks": [{"type": "code_editor"}]},
-                             action="open_ex1")
+    second = store.save_page(
+        sid, {"title": "Ex 1", "open_action": "open_ex1", "blocks": [{"type": "markdown"}]},
+        action="open_ex1")
 
     assert (first.seq, second.seq) == (1, 2)
     assert first.kind == "roadmap"
@@ -172,13 +173,15 @@ def test_data_survives_a_new_engine(store, user_factory, tmp_path):
 def test_classify_page_covers_every_block_shape():
     cases = [
         ({"blocks": [{"type": "roadmap"}]}, "roadmap"),
-        ({"blocks": [{"type": "code_editor"}]}, "exercise"),
-        ({"blocks": [{"type": "feedback"}]}, "feedback"),
+        ({"open_action": "open_ex1", "blocks": [{"type": "markdown"}]}, "exercise"),
         ({"blocks": [{"type": "markdown"}]}, "page"),
         ({"_error": True, "blocks": [{"type": "roadmap"}]}, "error"),
         ({}, "page"),
         ({"blocks": None}, "page"),
-        ({"blocks": [None, {"type": "code_editor"}]}, "exercise"),
+        ({"open_action": "open_ex1", "blocks": [None, {"type": "markdown"}]}, "exercise"),
+        # A roadmap block takes priority: the roadmap page itself never carries open_action, but this
+        # proves the ordering holds even if one slipped in.
+        ({"open_action": "open_ex1", "blocks": [{"type": "roadmap"}]}, "roadmap"),
     ]
     for page, expected in cases:
         assert db.classify_page(page) == expected

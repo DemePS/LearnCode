@@ -106,7 +106,7 @@ body {
 main {
   max-width: 840px;
   margin: 0 auto;
-  padding: 32px 24px 80px;
+  padding: 32px 24px 120px;
 }
 
 /* The two screens a learner sees before a session exists -- the objective form and the clarifying
@@ -169,10 +169,10 @@ main {
   margin-top: 16px;
 }
 
-/* The pages the agent generates (roadmap, exercise, feedback) had no h1 rule of their own -- only
-   .objective-form h1 and .feedback-details h1 existed -- so the roadmap title rendered at the
-   browser default while the objective form's rendered at 1.4rem. Same size now, so entering a
-   session doesn't jump the heading. */
+/* The pages the agent generates (roadmap, exercise) had no h1 rule of their own -- only
+   .objective-form h1 existed -- so the roadmap title rendered at the browser default while the
+   objective form's rendered at 1.4rem. Same size now, so entering a session doesn't jump the
+   heading. */
 .page h1 {
   margin-top: 0;
   font-size: 1.4rem;
@@ -703,96 +703,30 @@ main {
   font-size: 0.88rem;
 }
 
-.code-editor-shell {
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  overflow: hidden;
-}
-
-.code-editor-filename {
-  background: var(--panel);
-  padding: 6px 12px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 0.85rem;
-  color: var(--muted);
-  border-bottom: 1px solid var(--border);
-}
-
-.code-editor-actions {
-  margin-top: 12px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-/* The row already spaces itself, so the buttons' own stacking margin would push them out of line. */
-.code-editor-actions .btn {
-  margin-top: 0;
-}
-
-.block-feedback {
-  border-radius: 8px;
-  padding: 16px;
-  border: 1px solid var(--border);
-}
-
-.block-feedback.passed {
-  border-color: var(--good);
-}
-
-.block-feedback.failed {
-  border-color: var(--bad);
-}
-
-.feedback-summary {
-  font-weight: 600;
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
-
-.block-feedback.passed .feedback-icon {
-  color: var(--good);
-}
-
-.block-feedback.failed .feedback-icon {
-  color: var(--bad);
-}
-
 .block-actions {
   display: flex;
   gap: 10px;
 }
 
-.block-markdown table,
-.code-editor-instructions table,
-.feedback-details table {
+.block-markdown table {
   width: 100%;
   border-collapse: collapse;
   margin: 12px 0;
 }
 
 .block-markdown th,
-.block-markdown td,
-.code-editor-instructions th,
-.code-editor-instructions td,
-.feedback-details th,
-.feedback-details td {
+.block-markdown td {
   border: 1px solid var(--border);
   padding: 8px 12px;
   text-align: left;
   vertical-align: top;
 }
 
-.block-markdown th,
-.code-editor-instructions th,
-.feedback-details th {
+.block-markdown th {
   background: var(--panel);
 }
 
-.block-markdown code,
-.code-editor-instructions code,
-.feedback-details code {
+.block-markdown code {
   background: var(--panel);
   border-radius: 4px;
   padding: 2px 5px;
@@ -800,41 +734,25 @@ main {
   font-size: 0.9em;
 }
 
-/* Agent-written prose. The markdown containers above only styled tables and inline code, so headings,
-   lists, quotes and code fences fell back to unstyled browser defaults -- and because the page is on
-   a dark background with its own colour scheme, the default black-on-dark made them near-invisible.
-   One rule set for all three containers: they render the same markdown through the same component
-   (Md), so any difference between them would be an accident. */
-.block-markdown,
-.code-editor-instructions,
-.feedback-details {
+/* Agent-written prose. Headings, lists, quotes and code fences would otherwise fall back to
+   unstyled browser defaults -- and because the page is on a dark background with its own colour
+   scheme, the default black-on-dark made them near-invisible. */
+.block-markdown {
   line-height: 1.65;
 }
 
-.block-markdown > :first-child,
-.code-editor-instructions > :first-child,
-.feedback-details > :first-child {
+.block-markdown > :first-child {
   margin-top: 0;
 }
 
-.block-markdown > :last-child,
-.code-editor-instructions > :last-child,
-.feedback-details > :last-child {
+.block-markdown > :last-child {
   margin-bottom: 0;
 }
 
 .block-markdown h1,
 .block-markdown h2,
 .block-markdown h3,
-.block-markdown h4,
-.code-editor-instructions h1,
-.code-editor-instructions h2,
-.code-editor-instructions h3,
-.code-editor-instructions h4,
-.feedback-details h1,
-.feedback-details h2,
-.feedback-details h3,
-.feedback-details h4 {
+.block-markdown h4 {
   margin: 26px 0 10px;
   line-height: 1.3;
   font-weight: 650;
@@ -842,21 +760,15 @@ main {
 
 /* h1 is the page's own title block, so an h1 inside prose is deliberately smaller than one would be
    on its own -- the agent uses headings as section markers within a page, not as page titles. */
-.block-markdown h1,
-.code-editor-instructions h1,
-.feedback-details h1 {
+.block-markdown h1 {
   font-size: 1.3rem;
 }
 
-.block-markdown h2,
-.code-editor-instructions h2,
-.feedback-details h2 {
+.block-markdown h2 {
   font-size: 1.14rem;
 }
 
-.block-markdown h3,
-.code-editor-instructions h3,
-.feedback-details h3 {
+.block-markdown h3 {
   font-size: 1rem;
   color: var(--muted);
   text-transform: uppercase;
@@ -864,84 +776,60 @@ main {
   font-weight: 600;
 }
 
-.block-markdown h4,
-.code-editor-instructions h4,
-.feedback-details h4 {
+.block-markdown h4 {
   font-size: 0.95rem;
 }
 
-.block-markdown p,
-.code-editor-instructions p,
-.feedback-details p {
+.block-markdown p {
   margin: 12px 0;
 }
 
-.block-markdown a,
-.code-editor-instructions a,
-.feedback-details a {
+.block-markdown a {
   color: var(--accent);
   text-decoration: none;
   border-bottom: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
 }
 
-.block-markdown a:hover,
-.code-editor-instructions a:hover,
-.feedback-details a:hover {
+.block-markdown a:hover {
   border-bottom-color: var(--accent);
 }
 
-.block-markdown strong,
-.code-editor-instructions strong,
-.feedback-details strong {
+.block-markdown strong {
   color: #fff;
   font-weight: 650;
 }
 
 .block-markdown ul,
-.block-markdown ol,
-.code-editor-instructions ul,
-.code-editor-instructions ol,
-.feedback-details ul,
-.feedback-details ol {
+.block-markdown ol {
   margin: 12px 0;
   padding-left: 22px;
 }
 
-.block-markdown li,
-.code-editor-instructions li,
-.feedback-details li {
+.block-markdown li {
   margin: 5px 0;
 }
 
 /* GFM task lists (remark-gfm renders these): the checkbox is a real input, so it needs to sit on the
    same line as its label rather than above it. */
-.block-markdown li input[type="checkbox"],
-.code-editor-instructions li input[type="checkbox"],
-.feedback-details li input[type="checkbox"] {
+.block-markdown li input[type="checkbox"] {
   margin-right: 7px;
   vertical-align: 1px;
   accent-color: var(--accent);
 }
 
-.block-markdown li:has(> input[type="checkbox"]),
-.code-editor-instructions li:has(> input[type="checkbox"]),
-.feedback-details li:has(> input[type="checkbox"]) {
+.block-markdown li:has(> input[type="checkbox"]) {
   list-style: none;
   margin-left: -22px;
 }
 
-.block-markdown blockquote,
-.code-editor-instructions blockquote,
-.feedback-details blockquote {
+.block-markdown blockquote {
   margin: 14px 0;
   padding: 2px 0 2px 14px;
   border-left: 3px solid var(--border);
   color: var(--muted);
 }
 
-.block-markdown hr,
-.code-editor-instructions hr,
-.feedback-details hr {
+.block-markdown hr {
   border: 0;
   border-top: 1px solid var(--border);
   margin: 22px 0;
@@ -949,9 +837,7 @@ main {
 
 /* A fenced block. The prose styles above give `code` an inline pill background, which looks wrong
    filling a whole block, so the pre and the code inside it are reset here. */
-.block-markdown pre,
-.code-editor-instructions pre,
-.feedback-details pre {
+.block-markdown pre {
   background: #0b0d12;
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -961,9 +847,7 @@ main {
   line-height: 1.5;
 }
 
-.block-markdown pre code,
-.code-editor-instructions pre code,
-.feedback-details pre code {
+.block-markdown pre code {
   background: none;
   border: 0;
   padding: 0;
@@ -977,11 +861,7 @@ main {
    the `pre` styling above. The palette is the app's own: it reuses the accent blue for keywords and
    defines the few hues the palette does not have (strings, numbers, comments) to sit alongside it. */
 .block-markdown .hljs-comment,
-.block-markdown .hljs-quote,
-.code-editor-instructions .hljs-comment,
-.code-editor-instructions .hljs-quote,
-.feedback-details .hljs-comment,
-.feedback-details .hljs-quote {
+.block-markdown .hljs-quote {
   color: #6b7280;
   font-style: italic;
 }
@@ -991,19 +871,7 @@ main {
 .block-markdown .hljs-literal,
 .block-markdown .hljs-section,
 .block-markdown .hljs-doctag,
-.block-markdown .hljs-name,
-.code-editor-instructions .hljs-keyword,
-.code-editor-instructions .hljs-selector-tag,
-.code-editor-instructions .hljs-literal,
-.code-editor-instructions .hljs-section,
-.code-editor-instructions .hljs-doctag,
-.code-editor-instructions .hljs-name,
-.feedback-details .hljs-keyword,
-.feedback-details .hljs-selector-tag,
-.feedback-details .hljs-literal,
-.feedback-details .hljs-section,
-.feedback-details .hljs-doctag,
-.feedback-details .hljs-name {
+.block-markdown .hljs-name {
   color: #c792ea;
 }
 
@@ -1011,17 +879,7 @@ main {
 .block-markdown .hljs-regexp,
 .block-markdown .hljs-addition,
 .block-markdown .hljs-attribute,
-.block-markdown .hljs-meta .hljs-string,
-.code-editor-instructions .hljs-string,
-.code-editor-instructions .hljs-regexp,
-.code-editor-instructions .hljs-addition,
-.code-editor-instructions .hljs-attribute,
-.code-editor-instructions .hljs-meta .hljs-string,
-.feedback-details .hljs-string,
-.feedback-details .hljs-regexp,
-.feedback-details .hljs-addition,
-.feedback-details .hljs-attribute,
-.feedback-details .hljs-meta .hljs-string {
+.block-markdown .hljs-meta .hljs-string {
   color: #a5d6a7;
 }
 
@@ -1030,19 +888,7 @@ main {
 .block-markdown .hljs-bullet,
 .block-markdown .hljs-variable,
 .block-markdown .hljs-template-variable,
-.block-markdown .hljs-link,
-.code-editor-instructions .hljs-number,
-.code-editor-instructions .hljs-symbol,
-.code-editor-instructions .hljs-bullet,
-.code-editor-instructions .hljs-variable,
-.code-editor-instructions .hljs-template-variable,
-.code-editor-instructions .hljs-link,
-.feedback-details .hljs-number,
-.feedback-details .hljs-symbol,
-.feedback-details .hljs-bullet,
-.feedback-details .hljs-variable,
-.feedback-details .hljs-template-variable,
-.feedback-details .hljs-link {
+.block-markdown .hljs-link {
   color: #f78c6c;
 }
 
@@ -1052,114 +898,75 @@ main {
 .block-markdown .hljs-title.function_,
 .block-markdown .hljs-title.class_,
 .block-markdown .hljs-built_in,
-.block-markdown .hljs-type,
-.code-editor-instructions .hljs-title,
-.code-editor-instructions .hljs-title.function_,
-.code-editor-instructions .hljs-title.class_,
-.code-editor-instructions .hljs-built_in,
-.code-editor-instructions .hljs-type,
-.feedback-details .hljs-title,
-.feedback-details .hljs-title.function_,
-.feedback-details .hljs-title.class_,
-.feedback-details .hljs-built_in,
-.feedback-details .hljs-type {
+.block-markdown .hljs-type {
   color: var(--accent);
 }
 
 .block-markdown .hljs-attr,
 .block-markdown .hljs-property,
 .block-markdown .hljs-params,
-.block-markdown .hljs-meta,
-.code-editor-instructions .hljs-attr,
-.code-editor-instructions .hljs-property,
-.code-editor-instructions .hljs-params,
-.code-editor-instructions .hljs-meta,
-.feedback-details .hljs-attr,
-.feedback-details .hljs-property,
-.feedback-details .hljs-params,
-.feedback-details .hljs-meta {
+.block-markdown .hljs-meta {
   color: #89ddff;
 }
 
 /* A deleted line in a diff, which the agent uses when it shows what to change. */
-.block-markdown .hljs-deletion,
-.code-editor-instructions .hljs-deletion,
-.feedback-details .hljs-deletion {
+.block-markdown .hljs-deletion {
   color: var(--bad);
 }
 
-.block-markdown .hljs-emphasis,
-.code-editor-instructions .hljs-emphasis,
-.feedback-details .hljs-emphasis {
+.block-markdown .hljs-emphasis {
   font-style: italic;
 }
 
-.block-markdown .hljs-strong,
-.code-editor-instructions .hljs-strong,
-.feedback-details .hljs-strong {
+.block-markdown .hljs-strong {
   font-weight: 600;
 }
 
 .ask-ai {
   position: fixed;
-  right: 24px;
-  bottom: 24px;
+  left: 0;
+  right: 0;
+  bottom: 0;
   z-index: 50;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 12px;
-}
-
-.ask-ai-fab {
-  width: 52px;
-  height: 52px;
-  border-radius: 50%;
-  border: none;
-  background: var(--accent);
-  color: white;
-  font-size: 1.3rem;
-  font-weight: 700;
-  cursor: pointer;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
-}
-
-.ask-ai-panel {
-  width: 340px;
-  max-height: 480px;
-  display: flex;
-  flex-direction: column;
   background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.4);
-  overflow: hidden;
+  border-top: 1px solid var(--border);
+  box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.35);
+  display: flex;
+  flex-direction: column;
 }
 
 .ask-ai-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 14px;
-  border-bottom: 1px solid var(--border);
-  font-weight: 600;
-}
-
-.ask-ai-close {
+  width: 100%;
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 10px 20px;
   background: none;
   border: none;
-  color: var(--muted);
-  font-size: 1.1rem;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
   cursor: pointer;
 }
 
+.ask-ai-chevron {
+  color: var(--muted);
+}
+
 .ask-ai-history {
-  flex: 1;
+  max-height: 260px;
   overflow-y: auto;
-  padding: 12px 14px;
+  padding: 4px 20px 14px;
+  width: 100%;
+  max-width: 900px;
+  margin: 0 auto;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: 12px;
+  border-top: 1px solid var(--border);
 }
 
 .ask-ai-empty {
@@ -1210,7 +1017,11 @@ main {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  padding: 10px 14px;
+  width: 100%;
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 10px 20px;
+  box-sizing: border-box;
   border-top: 1px solid var(--border);
 }
 

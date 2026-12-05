@@ -68,7 +68,7 @@ def test_openapi_documents_the_api_and_serves_swagger(client):
 
 def test_transcript_from_objective_to_feedback(client, monkeypatch):
     """One pass through the whole product, as a learner would: start, refetch, open an exercise,
-    submit it, ask a side question."""
+    move on to the next one, ask a side question."""
     from app import agent
 
     # The mock session never calls GitHub, so run_turn would correctly prefix every page with the
@@ -80,7 +80,7 @@ def test_transcript_from_objective_to_feedback(client, monkeypatch):
     session_id = body["session_id"]
     page = body["page"]
     assert session_id and "title" in page and isinstance(page["blocks"], list)
-    assert [b["type"] for b in page["blocks"]] == ["markdown", "stat_row", "roadmap", "actions"]
+    assert [b["type"] for b in page["blocks"]] == ["markdown", "stat_row", "roadmap"]
 
     refetched = client.get(f"/api/learn/{session_id}")
     assert refetched.status_code == 200
@@ -89,15 +89,16 @@ def test_transcript_from_objective_to_feedback(client, monkeypatch):
 
     opened = client.post(f"/api/learn/{session_id}/action", json={"action": "open_ex1", "payload": {}})
     assert opened.status_code == 200
-    editor = next(b for b in opened.json()["page"]["blocks"] if b["type"] == "code_editor")
-    assert editor["starter_code"] and editor["submit_action"]
+    markdown = next(b for b in opened.json()["page"]["blocks"] if b["type"] == "markdown")
+    assert markdown["content"]
+    assert any(b["type"] == "actions" for b in opened.json()["page"]["blocks"])
 
-    graded = client.post(f"/api/learn/{session_id}/action",
-                         json={"action": "submit_ex1",
-                               "payload": {"exercise_id": "ex1", "file_name": "models.py",
-                                           "code": "class Link: pass\n"}})
-    assert graded.status_code == 200
-    assert "feedback" in [b["type"] for b in graded.json()["page"]["blocks"]]
+    # An action that was never one of the roadmap's own open_actions runs a real turn and saves a fresh
+    # page -- unlike reopening ex1/ex2 above, which is served from storage and saves nothing new.
+    moved_on = client.post(f"/api/learn/{session_id}/action",
+                           json={"action": "finish_project", "payload": {}})
+    assert moved_on.status_code == 200
+    assert moved_on.json()["page"]["title"] == "Next step"
 
     answered = client.post(f"/api/learn/{session_id}/ask", json={"question": "why?", "context": {}})
     assert answered.status_code == 200
@@ -105,7 +106,7 @@ def test_transcript_from_objective_to_feedback(client, monkeypatch):
 
     # /ask is a side channel to the screen already on screen, so it must not move the page on.
     assert client.get(f"/api/learn/{session_id}").json()["page"]["title"] == \
-        graded.json()["page"]["title"]
+        moved_on.json()["page"]["title"]
 
 
 def test_validation_answers_400_or_422(client, monkeypatch):

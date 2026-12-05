@@ -26,13 +26,12 @@ def roadmap_page(*, actions=()):
     }
 
 
-def exercise_page(*, title="One", open_action="open_ex1", submit_action="submit_ex1", actions=()):
+def exercise_page(*, title="One", open_action="open_ex1", actions=({"action": "open_ex2"},)):
     return {
         "title": title,
         "open_action": open_action,
         "blocks": [
-            {"type": "code_editor", "exercise_id": "ex1", "file_name": "a.py", "language": "python",
-             "instructions": "i", "starter_code": "print(1)", "submit_action": submit_action},
+            {"type": "markdown", "content": "Every file this exercise needs, shown verbatim."},
             *_actions(actions),
         ],
     }
@@ -61,8 +60,7 @@ def test_an_action_that_asks_for_help_is_reported():
 
 
 def test_an_exercise_offering_a_chat_is_reported_too():
-    """An exercise entry has to stay linked to the roadmap, so it keeps its code_editor -- and now
-    also trips the buttons rule. The chat rule firing is what this asserts."""
+    """An exercise's own actions block is held to the same chat-word rule as the roadmap's."""
     exercise = exercise_page(actions=[{"action": "ask_a_question"}])
     problems = ps.validate_exercises({"exercises": [exercise]}, roadmap_page())
     assert any("ask_a_question" in p for p in problems)
@@ -80,9 +78,10 @@ def test_a_label_alone_cannot_carry_an_offer_any_more():
 
 
 def test_a_plain_retry_is_left_alone():
-    """Failing an exercise and trying it again is exactly what the feedback page should offer.
+    """Reopening an earlier exercise's action id is an ordinary "move on" button, not a hint request.
 
-    Rejecting every retry would make the check useless, so only the hint wording in an *id* is caught."""
+    Rejecting every id that resembles a retry would make the check useless, so only the hint wording in
+    an *id* is caught."""
     problems = ps.validate_roadmap_page(roadmap_page(actions=[
         {"action": "open_ex1", "label": "Retry exercise 1"},
         {"action": "show_roadmap", "label": "Back to the roadmap"},
@@ -124,11 +123,11 @@ def test_an_action_needs_no_label():
         {"type": "actions", "items": [{"action": "open_ex1"}]}]}) == []
 
 
-def test_an_unknown_language_is_reported_because_the_editor_cannot_colour_it():
+def test_an_unknown_block_type_is_reported():
     exercise = exercise_page()
-    exercise["blocks"][0]["language"] = "bash"
+    exercise["blocks"].append({"type": "code_editor"})
     problems = ps.validate_exercises({"exercises": [exercise]}, roadmap_page())
-    assert len(problems) == 1 and "'bash'" in problems[0] and "shell" in problems[0]
+    assert any("not a block type" in p for p in problems)
 
 
 def test_an_exercise_no_roadmap_item_opens_is_reported():
@@ -138,19 +137,22 @@ def test_an_exercise_no_roadmap_item_opens_is_reported():
     assert any("open_ex9" in p and "matches no roadmap item" in p for p in problems)
 
 
-def test_buttons_on_an_exercise_page_are_reported():
-    """The learner presses the editor's own Submit button; a retry cannot exist before a submission.
-
-    What this prevents: the model attached a "retry" button to the exercise page, the UI labelled it
-    from the action id, and the learner was offered a retry on an exercise they had not submitted."""
-    problems = ps.validate_exercises(
-        {"exercises": [exercise_page(actions=[{"action": "open_ex1", "style": "primary"}])]},
-        roadmap_page())
-    assert len(problems) == 1
-    assert "actions" in problems[0] and "exercise page" in problems[0]
+def test_an_exercise_with_no_markdown_block_is_reported():
+    exercise = exercise_page()
+    exercise["blocks"] = [b for b in exercise["blocks"] if b["type"] != "markdown"]
+    problems = ps.validate_exercises({"exercises": [exercise]}, roadmap_page())
+    assert any("no \"markdown\" block" in p for p in problems)
 
 
-def test_the_roadmap_page_keeps_its_buttons():
-    """The one page that legitimately carries an `actions` block must not start failing: without its
-    button there is no way to open the first exercise at all."""
+def test_an_exercise_with_no_actions_block_is_reported():
+    """Every exercise needs a way to move on -- there is no editor's Submit button to replace it."""
+    exercise = exercise_page(actions=())
+    problems = ps.validate_exercises({"exercises": [exercise]}, roadmap_page())
+    assert any("no \"actions\" block" in p for p in problems)
+
+
+def test_an_actions_block_on_the_roadmap_page_is_still_allowed():
+    """The agent is no longer asked to add one here -- every roadmap item already opens itself when
+    clicked -- but an extra `actions` block on this page is not wrong, just redundant, so validation
+    does not reject it."""
     assert ps.validate_roadmap_page(roadmap_page(actions=[{"action": "open_ex1"}])) == []

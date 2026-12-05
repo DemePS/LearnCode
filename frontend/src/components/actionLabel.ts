@@ -2,8 +2,8 @@ import type { Page, RoadmapBlock } from "../types";
 
 /** Remembers the roadmap's exercises by the action that opens them.
  *
- * A feedback page has no roadmap and no code editor on it -- only the feedback and the buttons -- so it
- * cannot say by itself which exercise a "retry" button refers to. The roadmap is what knows, and it was
+ * An exercise page carries its own open_action but not its position or title among the others, so it
+ * cannot say by itself which exercise number a button refers to. The roadmap is what knows, and it was
  * on screen a moment earlier, so it is kept here as the learner moves: one map from open_action to the
  * exercise, plus its position, which is how the agent already numbers them ("exercise 6").
  *
@@ -26,11 +26,12 @@ export function indexRoadmap(page: Page, previous: ExerciseIndex): ExerciseIndex
 
 /** The exercise an action refers to, or null.
  *
- * A retry button does not necessarily reuse the roadmap item's open_action, however firmly the prompt
- * asks it to: the button on the failing page sent "retry_ex_risk_gate" while the roadmap opened the
- * exercise with "open_ex_risk_gate". Matching the id outright would then miss, and the button would be
- * labelled from the raw id ("Retry ex risk gate"), which is worse than useless. So the exercise id is
- * looked for *inside* the action too -- "retry_<id>" and "open_<id>" name the same exercise. */
+ * The "move on" button at the end of an exercise reuses the next roadmap item's own open_action
+ * outright (a direct match below), but an id does not always come back exactly as the roadmap gave
+ * it: the agent sometimes sends something like "jump_ex_risk_gate" for an exercise the roadmap opens
+ * with "open_ex_risk_gate". Matching the id outright would then miss, and the button would be
+ * labelled from the raw id ("Jump ex risk gate"), which is worse than useless. So the exercise id is
+ * looked for *inside* the action too -- any action naming an exercise's id refers to that exercise. */
 function exerciseFor(action: string, index: ExerciseIndex) {
   const direct = index.byAction[action];
   if (direct) return direct;
@@ -50,15 +51,15 @@ function exerciseFor(action: string, index: ExerciseIndex) {
 /** What a button should say, decided here rather than by the model.
  *
  * The agent invents an action id and gets it back verbatim; the wording on the button is interface text,
- * which is ours. Leaving it to the model is how a retry came back as "Retry exercise 6 with the worked
- * shape" -- promising the solution the learner is supposed to be finding, on the one button whose whole
- * purpose is to send them back to try again. The text also belongs to the app's voice, not the model's.
+ * which is ours. Leaving it to the model is how a "move on" button came back as "open_ex_risk_gate" --
+ * the raw id, unreadable, on the one button every exercise ends with. The text also belongs to the app's
+ * voice, not the model's.
  *
  * Anything unrecognised still gets a readable label rather than nothing: a button with no text is worse
  * than a vague one, and the id usually names what will happen ("run_tests" -> "Run tests"). */
 export function actionLabel(action: string, index: ExerciseIndex): string {
   const exercise = exerciseFor(action, index);
-  if (exercise) return `Retry exercise ${exercise.number}`;
+  if (exercise) return `Exercise ${exercise.number}: ${exercise.title}`;
 
   if (action === "show_roadmap" || includes(action, "roadmap")) return "Back to the roadmap";
   if (includes(action, "next") || includes(action, "continue")) return "Next exercise";
@@ -66,8 +67,7 @@ export function actionLabel(action: string, index: ExerciseIndex): string {
   if (includes(action, "finish") || includes(action, "done") || includes(action, "complete")) {
     return "Finish";
   }
-  // The id names what happens often enough to be the best description left. "submit_ex1" keeps its
-  // leading verb because "Submit" is exactly the right word for a button that submits.
+  // The id names what happens often enough to be the best description left.
   return titleCase(action.replace(/[_-]+/g, " ").trim()) || "Continue";
 }
 

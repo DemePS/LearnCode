@@ -25,37 +25,45 @@ class FakeSession:
             if "open_action='open_ex1'" in message:
                 page = {
                     "title": "Exercise 1: Data model",
+                    "open_action": "open_ex1",
                     "blocks": [
                         {
-                            "type": "code_editor",
-                            "exercise_id": "ex1",
-                            "file_name": "models.py",
-                            "language": "python",
-                            "instructions": "Define a `Link` dataclass with `original_url: str` and "
-                            "`code: str`.",
-                            "starter_code": "from dataclasses import dataclass\n\n\nclass Link:\n    pass\n",
-                            "submit_action": "submit_ex1",
+                            "type": "markdown",
+                            "content": "## models.py\n\n```python\nfrom dataclasses import dataclass\n\n\n"
+                            "@dataclass\nclass Link:\n    original_url: str\n    code: str\n```\n\n"
+                            "Run `python -c \"from models import Link\"` to check it imports cleanly.",
+                        },
+                        {
+                            "type": "actions",
+                            "items": [{"action": "open_ex2", "style": "primary"}],
                         },
                     ],
                 }
             elif "open_action='open_ex2'" in message:
                 page = {
                     "title": "Exercise 2: Base62 encoder",
+                    "open_action": "open_ex2",
                     "blocks": [
                         {
-                            "type": "code_editor",
-                            "exercise_id": "ex2",
-                            "file_name": "encoding.py",
-                            "language": "python",
-                            "instructions": "Write `encode(n: int) -> str`, turning an integer id into a "
-                            "base62 short code.",
-                            "starter_code": "def encode(n: int) -> str:\n    pass\n",
-                            "submit_action": "submit_ex2",
+                            "type": "markdown",
+                            "content": "## encoding.py\n\n```python\ndef encode(n: int) -> str:\n"
+                            "    digits = \"0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ\"\n"
+                            "    out = \"\"\n    while n:\n        n, rem = divmod(n, 62)\n"
+                            "        out = digits[rem] + out\n    return out or \"0\"\n```\n\n"
+                            "Run `python -c \"from encoding import encode; print(encode(125))\"` and check "
+                            "it prints a short code.\n\nNicely done -- that's the whole project!",
+                        },
+                        {
+                            "type": "actions",
+                            "items": [{"action": "show_roadmap", "style": "primary"}],
                         },
                     ],
                 }
             else:
-                page = {"title": "Unknown exercise", "blocks": []}
+                page = {"title": "Unknown exercise", "blocks": [
+                    {"type": "markdown", "content": "n/a"},
+                    {"type": "actions", "items": [{"action": "show_roadmap"}]},
+                ]}
         elif "roadmap" in message.lower():
             # A plain page, no {"roadmap": ..., "exercises": [...]} wrapper: the roadmap and its
             # exercises are now two separate conversation turns (see PAGE_SYSTEM_PROMPT), and
@@ -92,41 +100,33 @@ class FakeSession:
                             },
                         ],
                     },
-                    {
-                        "type": "actions",
-                        "items": [{"action": "open_ex1", "label": "Start exercise 1", "style": "primary"}],
-                    },
                 ],
             }
         elif "open_ex1" in message:
             page = {
                 "title": "Exercise 1: Data model",
+                "open_action": "open_ex1",
                 "blocks": [
                     {
-                        "type": "code_editor",
-                        "exercise_id": "ex1",
-                        "file_name": "models.py",
-                        "language": "python",
-                        "instructions": "Define a `Link` dataclass with `original_url: str` and `code: str`.",
-                        "starter_code": "from dataclasses import dataclass\n\n\nclass Link:\n    pass\n",
-                        "submit_action": "submit_ex1",
+                        "type": "markdown",
+                        "content": "## models.py\n\n```python\nfrom dataclasses import dataclass\n\n\n"
+                        "@dataclass\nclass Link:\n    original_url: str\n    code: str\n```",
+                    },
+                    {
+                        "type": "actions",
+                        "items": [{"action": "open_ex2", "style": "primary"}],
                     },
                 ],
             }
         else:
+            # Any action the store had nothing stored for (an id the model invented on the spot, or
+            # one a test sends that was never one of the roadmap's own open_actions) falls through to
+            # here -- a generic "continue the experience" reply, same shape as every other page.
             page = {
-                "title": "Feedback on exercise 1",
+                "title": "Next step",
                 "blocks": [
-                    {
-                        "type": "feedback",
-                        "passed": True,
-                        "summary": "Looks good!",
-                        "details": "Your `Link` dataclass has the right fields.",
-                    },
-                    {
-                        "type": "actions",
-                        "items": [{"action": "open_ex2", "label": "Next exercise", "style": "primary"}],
-                    },
+                    {"type": "markdown", "content": "Here's what's next."},
+                    {"type": "actions", "items": [{"action": "show_roadmap", "style": "primary"}]},
                 ],
             }
         self.ui.assistant_start()

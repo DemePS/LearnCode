@@ -65,9 +65,9 @@ ROADMAP_SCHEMA = {
     "description": (
         "Check the roadmap page you are about to return, before you finish the turn. It reports any "
         "block that does not match the page contract (a missing field, a wrong type, an unknown block "
-        "type, a language id the editor cannot highlight) and any roadmap whose item ids or "
-        "open_actions are not unique. Call this on every roadmap you write, then fix what it reports "
-        "and call it again until it says the roadmap is valid."
+        "type) and any roadmap whose item ids or open_actions are not unique. Call this on every "
+        "roadmap you write, then fix what it reports and call it again until it says the roadmap is "
+        "valid."
     ),
     "input_schema": {
         "type": "object",
@@ -85,8 +85,8 @@ EXERCISES_SCHEMA = {
     "name": "validate_json_exercises",
     "description": (
         "Check the exercises you generated alongside the roadmap, before you finish the turn. It "
-        "reports any exercise that does not match the page contract, any exercise with no code_editor "
-        "or an empty starter_code, any exercise with no open_action, and any mismatch between the "
+        "reports any exercise that does not match the page contract, any exercise with no markdown "
+        "block or no actions block, any exercise with no open_action, and any mismatch between the "
         "roadmap's items and the exercises: an item with no exercise can never be opened, and an "
         "exercise no item points at can never be reached. Call this on every exercise set you write, "
         "then fix what it reports and call it again until it says the exercises are valid."
