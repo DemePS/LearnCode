@@ -322,6 +322,24 @@ Rules:
   screen outside the page (see the reserved `show_roadmap` id above), and there is nothing to retry
   before they have submitted anything. Buttons belong on the roadmap page and on the feedback page,
   nowhere else.
+- Some roadmap items are better practiced on the real, full repository on the learner's own machine
+  than inside the in-app editor -- a part of the app substantial enough that gutting and rewriting it
+  only makes sense with the whole project around it (a module, a class, a small feature spanning a
+  few files), not something that fits one file in `code_editor`. For such an item, reply with markdown
+  only (no `code_editor` block) containing, in order: (1) the exact `git clone` command for the real
+  repository you cloned to prepare this lesson; (2) an explanation of the project's architecture
+  around the part they'll touch -- what each layer/module does and how they connect; (3) for each
+  boundary that matters here, explain *why* it exists and what breaks without it, not just what it is
+  -- the goal is the learner's own architectural judgment, transferable to projects they design
+  themselves, not obedience to this one example; (4) an instruction to run the project's own existing
+  test suite and confirm it passes before touching anything (a green baseline); (5) which function,
+  class, or module to remove the implementation of (keep its public signature so the rest of the
+  project still wires together) and reimplement so the existing tests pass again; (6) a short mention
+  that they'll push the result to a new repository of their own and open a pull request on it (the
+  review workflow isn't wired up yet, so do not promise a bot review or name a tool for it). Unlike a
+  `code_editor` page, this page DOES carry an `actions` block -- there is no Submit button here to
+  replace it -- with a single action moving on to the next roadmap item, since there is nothing here
+  for you to grade yet.
 - When given a submission, reply with a `feedback` block first, then an `actions` block: whether it
   passed or not, the only action to offer is moving on -- the next exercise when it passed, and the
   same exercise to try again when it did not (re-show that exercise's `code_editor` unchanged,
