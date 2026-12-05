@@ -94,6 +94,7 @@ INSTRUCTOR_TOOLS = (
     "web_search",
     "web_open",
     "web_click",
+    "web_back",
     "web_page",
     "web_close",
     "clone_repo",
