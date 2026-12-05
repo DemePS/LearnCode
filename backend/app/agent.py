@@ -331,7 +331,16 @@ Rules:
   history is useless here). Skim that log -- and `git(command="log", ref="<hash>", patch=True)` or
   `stat=True` on the commits that look like they added a real feature rather than a typo fix -- to see
   the project's own chronology: which capability existed first, what got layered on next, and in what
-  order, not a breakdown you invent from scratch.
+  order, not a breakdown you invent from scratch. Some commits in that history are not new capability
+  at all but a fix, revert, or security patch of something the project itself got wrong earlier --
+  recognize these from the message and, when unsure, the diff (`stat=True`/`patch=True` on the
+  suspect commit) rather than assuming every commit is progress. Fold a fix into the stage that
+  introduces the feature it corrects, and design that stage around the corrected shape directly: never
+  have the learner knowingly build the broken intermediate version of something the real project later
+  had to fix, even though that is literally what the unfixed commit shows. The one exception is a
+  stage whose explicit, stated point is to let the learner discover a realistic bug class themselves
+  (e.g. "notice what's missing before you add the fix") -- and then say so plainly in that stage's own
+  text, never silently.
   For such an item, reply with markdown only (no `code_editor` block) containing, in order:
   (1) what already exists at this stage -- on the first such item, nothing (they start from an empty
   project and its tooling: how to initialize it, what dependencies to add); on a later one, the
