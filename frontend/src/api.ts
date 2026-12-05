@@ -9,6 +9,7 @@ import type {
   ProgressResponse,
   SessionListResponse,
   ExerciseListResponse,
+  TurnResult,
 } from "./types";
 
 /** A failed API call, carrying the HTTP status so callers can tell the cases apart that need
@@ -34,26 +35,33 @@ async function asJson<T>(res: Response): Promise<T> {
 const asPageResponse = asJson<PageResponse>;
 
 /** Creates a session and runs the roadmap turn directly. Anything the agent needs to ask first, it
- * asks itself mid-turn with the ask_human tool -- there is no separate pre-pass here anymore. */
-export function startSession(objective: string, turnId = ""): Promise<PageResponse> {
+ * asks itself mid-turn with the ask_human tool -- there is no separate pre-pass here anymore.
+ *
+ * Resolves to the finished page directly for the common case (the backend waits briefly for the turn
+ * before answering), or to a TurnPending marker for a turn slow enough to outlast that wait -- the
+ * caller then watches the existing progress poll (already running for the activity feed) and
+ * refetches the session's page once it reports done, rather than this call staying pending for the
+ * turn's full, possibly multi-minute, duration. */
+export function startSession(objective: string, turnId = ""): Promise<TurnResult> {
   return fetch("/api/learn/start", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ objective, turn_id: turnId }),
-  }).then(asPageResponse);
+  }).then(asJson<TurnResult>);
 }
 
+/** See startSession's docstring -- the same fast-page-or-pending-marker contract applies here. */
 export function sendAction(
   sessionId: string,
   action: string,
   payload: Record<string, unknown> = {},
   turnId = "",
-): Promise<PageResponse> {
+): Promise<TurnResult> {
   return fetch(`/api/learn/${sessionId}/action`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ action, payload, turn_id: turnId }),
-  }).then(asPageResponse);
+  }).then(asJson<TurnResult>);
 }
 
 /** The live feed for a turn that is still running. Never throws on an unknown turn id -- the backend

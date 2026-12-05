@@ -73,6 +73,25 @@ export interface PageResponse {
   page: Page;
 }
 
+/** What /start or /action answers instead of a PageResponse when the turn they kicked off is still
+ * running after the backend's own short synchronous wait -- there is no page yet (see
+ * backend/app/routes.py's _start_turn). `turn_id` is what the existing progress poll already watches;
+ * once that reports done, the session's current page (a plain getSession) is the page this turn
+ * produced. */
+export interface TurnPending {
+  session_id: string;
+  turn_id: string;
+  pending: true;
+}
+
+/** What startSession/sendAction actually resolve to: the page directly for the common, fast case, or
+ * a pending marker for a turn slow enough to outlast the backend's grace period. */
+export type TurnResult = PageResponse | TurnPending;
+
+export function isPending(result: TurnResult): result is TurnPending {
+  return "pending" in result && result.pending === true;
+}
+
 export interface AskResponse {
   answer: string;
 }

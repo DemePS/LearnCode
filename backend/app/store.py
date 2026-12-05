@@ -272,7 +272,7 @@ def save_page(session_id: str, page: dict, action: str | None = None) -> db.Page
                 # The roadmap turn's own short title for the project (see schemas.SessionSummary),
                 # picked up here rather than passed in separately: this is the one place that already
                 # sees the roadmap page the moment it is stored, and a session only ever gets one, at
-                # the very start (see routes.py's _run_roadmap_turn).
+                # the very start (see routes.py's /start).
                 if row.kind == "roadmap":
                     title = page.get("title")
                     if isinstance(title, str) and title.strip():

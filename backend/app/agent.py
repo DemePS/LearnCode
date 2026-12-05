@@ -897,7 +897,10 @@ def run_turn(workspace: Path, message: str, resume: bool, turn_id: str = "",
     500 and losing the one message that said what went wrong.
 
     `turn_id` opts into the live progress feed (app/progress.py) the frontend polls while this runs:
-    an empty value means "nobody is watching", and everything still works exactly as before.
+    an empty value means "nobody is watching", and everything still works exactly as before. This
+    function does not call progress.finish() itself -- the caller does, once whatever this returned is
+    actually persisted (see routes.py), so a poll that sees the feed marked done is guaranteed to find
+    the page it is about to fetch already there.
 
     `github_token` is the signed-in learner's own GitHub token, used for the repository tools so their
     search budget is theirs alone. It is passed as an argument, never through os.environ or a module
@@ -922,61 +925,71 @@ def run_turn(workspace: Path, message: str, resume: bool, turn_id: str = "",
     with github_lookup.use_token(github_token), _turn_slot(turn_id):
         reset_turn_budget()  # the per-turn GitHub lookup cap starts fresh for every instruction
         reset_readme_budget()
-        with _agent_session(workspace, ui, INSTRUCTOR_TOOLS, resume) as _sess:
-            try:
-                ok = _streamed_send(ui, message)
-            except ValueError as e:
-                # Unparseable streamed tool call, out of retries (see _streamed_send): there is no reply to
-                # read at all, so this gets the one page that says so rather than a traceback and a blank
-                # screen.
-                ok = False
-                ui.error_text = str(e)
-            if not ok:
-                if ui.error_text and "parse tool parameter JSON" in ui.error_text:
-                    result = TurnResult(_malformed_reply_page())
-                else:
-                    result = TurnResult(_error_page(
-                        ui.error_text or "The agent did not answer (no further detail was reported)."))
-            elif not ui.final_text.strip():
-                result = TurnResult(_error_page(
-                    "The agent's reply was empty." + (f"\n\n{ui.error_text}" if ui.error_text else "")))
-            else:
+        try:
+            with _agent_session(workspace, ui, INSTRUCTOR_TOOLS, resume) as _sess:
                 try:
-                    page = _extract_json(ui.final_text)
-                except json.JSONDecodeError as e:
-                    result = TurnResult(_error_page(f"{e}\n\n{ui.final_text[:2000]}"))
+                    ok = _streamed_send(ui, message)
+                except ValueError as e:
+                    # Unparseable streamed tool call, out of retries (see _streamed_send): there is no reply to
+                    # read at all, so this gets the one page that says so rather than a traceback and a blank
+                    # screen.
+                    ok = False
+                    ui.error_text = str(e)
+                if not ok:
+                    if ui.error_text and "parse tool parameter JSON" in ui.error_text:
+                        result = TurnResult(_malformed_reply_page())
+                    else:
+                        result = TurnResult(_error_page(
+                            ui.error_text or "The agent did not answer (no further detail was reported)."))
+                elif not ui.final_text.strip():
+                    result = TurnResult(_error_page(
+                        "The agent's reply was empty." + (f"\n\n{ui.error_text}" if ui.error_text else "")))
                 else:
-                    # A plain page unwraps unchanged; the old {"roadmap": ..., "exercises": [...]} shape
-                    # (a resumed conversation that predates this, or a model that ignored the new
-                    # protocol) still unwraps too, so this stays a safe no-op either way.
-                    result = _split_exercises(page)
-                    if require_grounding and not result.exercises:
-                        # The roadmap turn designs the project; its exercises are written one at a time
-                        # right after, in this same still-open session, while the clone is still in
-                        # context -- see _write_exercises. Skipped when exercises already arrived with
-                        # the roadmap (the legacy shape above), so a resumed old conversation is not
-                        # asked to write every exercise twice.
-                        result.exercises = _write_exercises(ui, result.page, turn_id)
-                    # The turn produced valid page JSON -- but did it actually open a repository? A page
-                    # that skipped the clone is still well-formed, so without this the learner gets a
-                    # confident project naming a repository nobody read. The note goes on the page (not
-                    # an error page) because the rest of it is usually still useful, and this is a
-                    # visible caveat rather than a failed turn.
-                    note = _grounding_note(ui) if require_grounding else None
-                    if note:
-                        _log.warning("%s%s", ui._prefix, note)
-                        banner = {"type": "markdown", "content": f"> **Not verified.** {note}"}
-                        blocks = result.page.get("blocks")
-                        if isinstance(blocks, list):
-                            blocks.insert(0, banner)
-                        else:
-                            # A page without a usable blocks list would render nothing -- and the caveat
-                            # is the one thing that must not be lost, so it becomes the page rather than
-                            # a log line nobody reads.
-                            result.page = {"title": result.page.get("title") or "Not verified",
-                                           "blocks": [banner]}
-    if turn_id:
-        progress.finish(turn_id)
+                    try:
+                        page = _extract_json(ui.final_text)
+                    except json.JSONDecodeError as e:
+                        result = TurnResult(_error_page(f"{e}\n\n{ui.final_text[:2000]}"))
+                    else:
+                        # A plain page unwraps unchanged; the old {"roadmap": ..., "exercises": [...]} shape
+                        # (a resumed conversation that predates this, or a model that ignored the new
+                        # protocol) still unwraps too, so this stays a safe no-op either way.
+                        result = _split_exercises(page)
+                        if require_grounding and not result.exercises:
+                            # The roadmap turn designs the project; its exercises are written one at a time
+                            # right after, in this same still-open session, while the clone is still in
+                            # context -- see _write_exercises. Skipped when exercises already arrived with
+                            # the roadmap (the legacy shape above), so a resumed old conversation is not
+                            # asked to write every exercise twice.
+                            result.exercises = _write_exercises(ui, result.page, turn_id)
+                        # The turn produced valid page JSON -- but did it actually open a repository? A page
+                        # that skipped the clone is still well-formed, so without this the learner gets a
+                        # confident project naming a repository nobody read. The note goes on the page (not
+                        # an error page) because the rest of it is usually still useful, and this is a
+                        # visible caveat rather than a failed turn.
+                        note = _grounding_note(ui) if require_grounding else None
+                        if note:
+                            _log.warning("%s%s", ui._prefix, note)
+                            banner = {"type": "markdown", "content": f"> **Not verified.** {note}"}
+                            blocks = result.page.get("blocks")
+                            if isinstance(blocks, list):
+                                blocks.insert(0, banner)
+                            else:
+                                # A page without a usable blocks list would render nothing -- and the caveat
+                                # is the one thing that must not be lost, so it becomes the page rather than
+                                # a log line nobody reads.
+                                result.page = {"title": result.page.get("title") or "Not verified",
+                                               "blocks": [banner]}
+        except Exception as e:
+            # Last-resort net, not the first line of defence: every failure mode this module knows about
+            # is still caught specifically, above (an unparseable streamed reply, an empty reply, invalid
+            # page JSON). This is for what nobody anticipated -- a DeepSeek network or auth error, a
+            # failed git clone while opening the session, anything _write_exercises/_grounding_note don't
+            # already swallow -- which used to escape run_turn entirely. Its docstring promises "every
+            # exit returns a TurnResult, including the failures", and an uncaught exception broke that
+            # promise the same way the AttributeError bug once did: turning a reported failure into a
+            # raw 500 the frontend can only show as a generic, unexplained error.
+            _log.exception("%sturn failed with an unhandled error", ui._prefix)
+            result = TurnResult(_error_page(f"Something went wrong: {e}"))
     assert result is not None
     return result
 

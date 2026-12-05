@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ApiError,
   GITHUB_LOGIN_URL,
@@ -18,7 +18,7 @@ import { PageRenderer } from "./components/PageRenderer";
 import { EMPTY_INDEX, indexRoadmap, type ExerciseIndex } from "./components/actionLabel";
 import { ProjectList } from "./components/ProjectList";
 import { navigate, routeForPath, type Route } from "./routes";
-import type { Me, Page, PageResponse } from "./types";
+import { isPending, type Me, type Page } from "./types";
 
 /** The four steps on the pre-sign-in intro screen: an icon (plain inline SVG -- no image asset or
  * icon library, since nothing here is a screenshot of the real product), a title and the body text.
@@ -119,6 +119,11 @@ function App() {
   // afterwards. Setting it only once the response came back meant the feed mounted for zero frames:
   // React batches the "stop running" update with it, so the feed was never visible at all.
   const [turnId, setTurnId] = useState("");
+  // Set only while startSession/sendAction answered with a TurnPending marker (see api.ts): what to
+  // do once ActivityFeed's onDone reports the backgrounded turn actually finished. A ref, not state,
+  // because it is never rendered from and must be visible to the onDone callback passed down this
+  // same render without becoming a dependency that restarts that effect.
+  const pendingCompletion = useRef<(() => void) | null>(null);
   // The project list is a screen of its own, not a panel over the roadmap: it is where a learner picks
   // a project to go back to, so it replaces the page rather than covering it. It has a URL (/projects),
   // as every screen does, so a reload keeps the learner on it.
@@ -273,26 +278,39 @@ function App() {
     return { screen: "project", sessionId: id };
   }
 
-  function applyStartResult(result: PageResponse) {
-    localStorage.setItem(SESSION_STORAGE_KEY, result.session_id);
-    setSessionId(result.session_id);
-    setPage(result.page);
+  function applyPage(id: string, resultPage: Page, replace: boolean) {
+    localStorage.setItem(SESSION_STORAGE_KEY, id);
+    setSessionId(id);
+    setPage(resultPage);
     // A new project starts on its roadmap, and the URL says so -- so a reload lands there rather
     // than on a bare /projects.
-    const next = routeForPage(result.page, result.session_id);
-    navigate(next, true);
+    const next = routeForPage(resultPage, id);
+    navigate(next, replace);
     setRoute(next);
   }
 
-  async function proceed(turn: string, request: () => Promise<PageResponse>) {
-    // Set *before* the request goes out, so the feed is mounted while the request is in flight.
-    setTurnId(turn);
-    setRunning(true);
+  /** What runs once a turn that answered with a TurnPending marker (see api.ts) actually finishes --
+   * called from ActivityFeed's onDone, by way of `pendingCompletion` (see its declaration above). By
+   * then the backgrounded turn has persisted its page (routes.py's _run_turn_in_background only marks
+   * progress done after that save), so this plain refetch is guaranteed to find it. */
+  async function finishPendingTurn(id: string, replace: boolean) {
     try {
-      applyStartResult(await request());
+      const res = await getSession(id);
+      applyPage(id, res.page, replace);
+    } catch (err) {
+      setError(messageFor(err));
     } finally {
       setRunning(false);
     }
+  }
+
+  /** Wired to both ActivityFeed instances' onDone: takes whatever handleStart/handleAction left in
+   * `pendingCompletion` and runs it, exactly once. A no-op when the turn that just finished never
+   * went through the pending branch in the first place (the far more common case). */
+  function handleTurnFinished() {
+    const complete = pendingCompletion.current;
+    pendingCompletion.current = null;
+    complete?.();
   }
 
   async function handleStart(e: React.FormEvent) {
@@ -300,13 +318,25 @@ function App() {
     const obj = objective.trim();
     if (!obj || busy) return;
     setError(null);
+    // The id is minted per attempt and handed straight to /start -- it is not shown until that call is
+    // issued, so the feed can never be pointed at a turn that does not exist. Set *before* the request
+    // goes out, so the feed is mounted while the request is in flight.
+    const turn = newTurnId();
+    setTurnId(turn);
+    setRunning(true);
     try {
-      // The id is minted per attempt and handed straight to /start -- it is not shown until that call is
-      // issued, so the feed can never be pointed at a turn that does not exist (see proceed).
-      const turn = newTurnId();
-      await proceed(turn, () => startSession(obj, turn));
+      const res = await startSession(obj, turn);
+      if (isPending(res)) {
+        // Still running in the background -- ActivityFeed's own poll (already watching `turn`) is
+        // what notices it finished; this only says what to do once it does.
+        pendingCompletion.current = () => finishPendingTurn(res.session_id, true);
+        return;
+      }
+      applyPage(res.session_id, res.page, true);
+      setRunning(false);
     } catch (err) {
       setError(messageFor(err));
+      setRunning(false);
     }
   }
 
@@ -323,8 +353,14 @@ function App() {
     setTurnId(turn);
     if (graded) setRunning(true);
     setError(null);
+    let pending = false;
     try {
       const res = await sendAction(sessionId, action, payload, turn);
+      if (isPending(res)) {
+        pending = true;
+        pendingCompletion.current = () => finishPendingTurn(sessionId, false);
+        return;
+      }
       setPage(res.page);
       const next = routeForPage(res.page, sessionId);
       navigate(next);
@@ -332,7 +368,7 @@ function App() {
     } catch (err) {
       setError(messageFor(err));
     } finally {
-      setRunning(false);
+      if (!pending) setRunning(false);
     }
   }
 
@@ -535,7 +571,7 @@ function App() {
     if (running) {
       return (
         <div className="shell shell-centered">
-          <ActivityFeed turnId={turnId} active={running} />
+          <ActivityFeed turnId={turnId} active={running} onDone={handleTurnFinished} />
         </div>
       );
     }
@@ -620,7 +656,7 @@ function App() {
             is nothing worth reading underneath, and the one thing the learner needs is to see it is
             still going. */}
         {running ? (
-          <ActivityFeed turnId={turnId} active={running} title="Working on it" />
+          <ActivityFeed turnId={turnId} active={running} title="Working on it" onDone={handleTurnFinished} />
         ) : (
           <PageRenderer page={page} onAction={handleAction} submitting={busy} index={exerciseIndex} />
         )}

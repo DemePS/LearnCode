@@ -61,6 +61,17 @@ class PageResponse(BaseModel):
     page: dict[str, Any]
 
 
+class TurnPending(BaseModel):
+    """What /start or /action answers instead of a PageResponse when the turn they kicked off is
+    still running after a short synchronous wait (see routes.py's _SYNC_GRACE_SECONDS) -- there is no
+    page yet. The frontend polls GET /progress/{turn_id} until it reports done, then refetches the
+    session's current page (a plain GET), which by then is the page this turn produced."""
+
+    session_id: str
+    turn_id: str
+    pending: bool = True
+
+
 
 class SessionSummary(BaseModel):
     """One row of the learner's project list -- enough to resume from a reload without naming the

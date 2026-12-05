@@ -117,6 +117,75 @@ def test_start_then_get_and_action(client, as_user, monkeypatch):
     assert reopened.json()["page"]["title"] == "Exercise 1: Data model"
 
 
+def test_a_turn_slower_than_the_grace_period_answers_pending_then_polling_finds_the_page(
+    client, as_user, monkeypatch
+):
+    """/start (and /action) normally answer with the page directly -- every other test here relies on
+    that, since the mock agent always answers fast enough to beat the grace period (see routes.py's
+    _SYNC_GRACE_SECONDS). This is the other branch: a turn slow enough to still be running once that
+    window is up gets detached from this request instead of holding it open for its own full length
+    (see _start_turn's docstring for why), and the caller is expected to poll /progress/{turn_id} and
+    then refetch the session's page once it reports done."""
+    as_user()
+    monkeypatch.setattr(agent, "_grounding_note", lambda ui: None)
+    monkeypatch.setattr(routes, "_SYNC_GRACE_SECONDS", 0.05)
+    real_run_turn = agent.run_turn
+
+    def slow_run_turn(*args, **kwargs):
+        threading.Event().wait(0.3)  # comfortably past the 0.05s grace period patched in above
+        return real_run_turn(*args, **kwargs)
+
+    monkeypatch.setattr(agent, "run_turn", slow_run_turn)
+
+    response = client.post("/api/learn/start",
+                           json={"objective": "learn FastAPI", "history": [], "turn_id": "turn-slow"})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["pending"] is True
+    assert body["turn_id"] == "turn-slow"
+    sid = body["session_id"]
+    # Nothing to show yet: the background thread is still mid-turn when this request already answered.
+    assert client.get(f"/api/learn/{sid}").status_code == 404
+
+    for _ in range(100):
+        if client.get("/api/learn/progress/turn-slow").json()["done"]:
+            break
+        threading.Event().wait(0.02)
+    else:
+        raise AssertionError("the turn never finished")
+
+    # Only once done is the page guaranteed to be there -- see _run_turn_in_background's docstring on
+    # why progress.finish() is called after the save, not before.
+    fetched = client.get(f"/api/learn/{sid}")
+    assert fetched.status_code == 200
+    assert fetched.json()["page"]["title"] == "Build a tiny URL shortener"
+
+
+def test_a_second_turn_while_one_is_still_running_in_the_background_gets_409(client, as_user, monkeypatch):
+    """The one-turn-per-session lock must still hold while a turn is in its detached, background
+    phase -- not just during the short synchronous wait -- or a learner who double-clicks right as the
+    grace period expires could get two turns racing on the same workspace."""
+    as_user()
+    monkeypatch.setattr(agent, "_grounding_note", lambda ui: None)
+    monkeypatch.setattr(routes, "_SYNC_GRACE_SECONDS", 0.05)
+    real_run_turn = agent.run_turn
+
+    def slow_run_turn(*args, **kwargs):
+        threading.Event().wait(0.3)
+        return real_run_turn(*args, **kwargs)
+
+    monkeypatch.setattr(agent, "run_turn", slow_run_turn)
+
+    first = client.post("/api/learn/start",
+                        json={"objective": "learn FastAPI", "history": [], "turn_id": "turn-first"})
+    sid = first.json()["session_id"]
+    assert first.json()["pending"] is True
+
+    second = client.post(f"/api/learn/{sid}/action",
+                         json={"action": "whatever", "payload": {}, "turn_id": "turn-second"})
+    assert second.status_code == 409
+
+
 def test_the_roadmap_and_exercises_have_their_own_read_only_paths(client, as_user, monkeypatch):
     """GET /roadmap, /exercises and /exercises/{id} answer from stored pages, and can never run a turn.
 

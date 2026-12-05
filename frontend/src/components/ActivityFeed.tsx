@@ -40,6 +40,12 @@ interface Props {
   source?: ProgressSource;
   /** Defaults to the real endpoint. */
   submitAnswer?: AnswerSubmitter;
+  /** Called the first time a poll reports the turn finished. This is the only signal the caller gets
+   * for a turn that answered with a TurnPending marker instead of its page (see api.ts's
+   * startSession/sendAction) -- the backend only started the work in the background, so this feed's
+   * own poll is what notices it is done and the page is now there to fetch. Fires at most once per
+   * `turnId`. */
+  onDone?: () => void;
 }
 
 export function ActivityFeed({
@@ -48,11 +54,17 @@ export function ActivityFeed({
   title = "Building your tailored project",
   source = getProgress,
   submitAnswer = answerQuestion,
+  onDone,
 }: Props) {
   const [steps, setSteps] = useState<ProgressStep[]>([]);
   const [submitting, setSubmitting] = useState(false);
   // Guards against a late response from a previous turn overwriting the current one's feed.
   const current = useRef(turnId);
+  // A ref, not a dependency: `onDone` is typically a fresh closure every render, and putting it in
+  // the effect below would restart polling (and flash the feed empty) on every unrelated re-render
+  // of whatever renders this feed.
+  const onDoneRef = useRef(onDone);
+  onDoneRef.current = onDone;
 
   useEffect(() => {
     current.current = turnId;
@@ -60,11 +72,16 @@ export function ActivityFeed({
     if (!active || !turnId) return;
 
     let cancelled = false;
+    let doneFired = false;
     const tick = async () => {
       try {
         const res = await source(turnId);
         if (cancelled || current.current !== turnId) return;
         setSteps(res.steps);
+        if (res.done && !doneFired) {
+          doneFired = true;
+          onDoneRef.current?.();
+        }
       } catch {
         // A failed poll is not worth showing: the turn's own request reports real errors, and the
         // next tick will very likely succeed.

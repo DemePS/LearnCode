@@ -10,8 +10,12 @@ from __future__ import annotations
 
 import io
 import json
+import logging
+import os
 import threading
+import uuid
 import zipfile
+from typing import Callable
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel
@@ -33,9 +37,11 @@ from .schemas import (
     SessionListResponse,
     SessionSummary,
     StartRequest,
+    TurnPending,
 )
 
 router = APIRouter(prefix="/api/learn")
+_log = logging.getLogger(__name__)
 
 # One turn at a time per session. seedagent keeps a session's conversation in a file inside its
 # workspace, and two turns appending to it at once would interleave (or duplicate) messages, so this
@@ -48,6 +54,89 @@ _turn_locks_guard = threading.Lock()
 def _turn_lock(session_id: str) -> threading.Lock:
     with _turn_locks_guard:
         return _turn_locks.setdefault(session_id, threading.Lock())
+
+
+def _sync_grace_seconds() -> float:
+    try:
+        return max(0.0, float(os.environ.get("LEARNCODE_SYNC_GRACE_SECONDS", "2.5")))
+    except ValueError:
+        return 2.5
+
+
+# How long /start and /action wait, synchronously, for the turn they just kicked off before giving up
+# and telling the caller to poll instead (see _start_turn). A roadmap turn clones a repository and
+# writes every exercise, which can run well past a minute -- and until this existed, that whole
+# duration was spent holding one HTTP connection open, so a dropped wifi connection or a phone tab
+# backgrounded partway through looked exactly like "the backend failed", even on a turn that was
+# still working and would have finished fine. Short enough that it changes nothing observable for the
+# common case this app is tested against (the mock agent, and every real turn this app's own test
+# suite drives, answer in milliseconds -- comfortably inside this window), long enough that it is not
+# itself the reason a fast turn would ever take the slow path. Overridable so a dev session can force
+# the slow path on demand without waiting for a genuinely long turn.
+_SYNC_GRACE_SECONDS = _sync_grace_seconds()
+
+
+class _TurnOutcome:
+    """Shared between the request handler and the background thread actually running the turn: a
+    slot the thread fills in once it is done, and an Event the handler can wait on without polling.
+    `page` is only meaningful once `done` is set and `error` is None."""
+
+    def __init__(self) -> None:
+        self.done = threading.Event()
+        self.page: dict | None = None
+        self.error: str | None = None
+
+
+def _run_turn_in_background(
+    turn_id: str, lock: threading.Lock, outcome: _TurnOutcome, work: Callable[[], dict]
+) -> None:
+    """Runs `work` -- a closure over whatever this call's own turn needs (session id, message,
+    payload, ...) -- off the request thread, so a turn's own duration is never what keeps an HTTP
+    connection open (see _start_turn). Always frees the per-session lock and signals `outcome`,
+    whether `work` raised or not: nothing here has an HTTP response left to return a failure through,
+    so an unhandled exception (store.save_page hitting a dead database, say) is logged and recorded on
+    `outcome` instead of left to vanish into a daemon thread nobody is watching. agent.run_turn itself
+    no longer raises for anything it anticipates (see its own docstring), so in practice this mostly
+    guards the save that happens after it.
+
+    progress.finish(turn_id) is called here, deliberately after `work` has already persisted its page
+    -- not inside agent.run_turn, which no longer calls it itself. A poll that sees the feed marked
+    done is this app's whole signal to go refetch the page; calling finish() any earlier would let
+    that refetch race the save and sometimes read whatever page existed before this turn."""
+    try:
+        outcome.page = work()
+    except Exception as e:  # noqa: BLE001 -- last resort; see this function's own docstring
+        _log.exception("turn %s failed in the background", turn_id)
+        outcome.error = str(e)
+    finally:
+        progress.finish(turn_id)
+        lock.release()
+        outcome.done.set()
+
+
+async def _start_turn(session_id: str, turn_id: str, user_id: int, work: Callable[[], dict]):
+    """What /start and /action share: acquire this session's turn lock (409 if another turn already
+    holds it), start the turn's progress feed, and run `work` in the background. Answers with the
+    finished PageResponse directly when `work` completes inside _SYNC_GRACE_SECONDS (every mocked
+    test, and most real turns too), or TurnPending otherwise -- see that model's docstring for what
+    the caller does next."""
+    lock = _turn_lock(session_id)
+    if not lock.acquire(blocking=False):
+        raise HTTPException(409, "A turn is already running for this session")
+    # Registered before the worker starts, so a poll arriving immediately finds the feed rather than
+    # an unknown turn id.
+    progress.start(turn_id, user_id)
+    outcome = _TurnOutcome()
+    threading.Thread(
+        target=_run_turn_in_background, args=(turn_id, lock, outcome, work), daemon=True
+    ).start()
+    finished = await run_in_threadpool(outcome.done.wait, _SYNC_GRACE_SECONDS)
+    if finished:
+        if outcome.error is not None:
+            raise HTTPException(500, outcome.error)
+        assert outcome.page is not None
+        return PageResponse(session_id=session_id, page=_public(outcome.page))
+    return TurnPending(session_id=session_id, turn_id=turn_id)
 
 
 def _own_session(session_id: str, user: User) -> LearnSession:
@@ -116,52 +205,38 @@ async def list_sessions(user: User = Depends(current_user)) -> SessionListRespon
     )
 
 
-async def _run_roadmap_turn(session_id: str, objective: str, turn_id: str, user: User) -> PageResponse:
-    """What /start does once the session row exists: run the roadmap turn in this session's
-    workspace and store what it produced. Any clarification the agent needs happens inside this same
-    turn, via the ask_human tool -- not before it."""
-    workspace = store.workspace_for(session_id)
-    message = (
-        f"Learning objective: {objective}\n\n"
-        f"Propose the project roadmap page. {agent.variety_hint()}"
-    )
-    if turn_id:
-        # Registered before the worker starts, so a poll arriving immediately finds the feed rather
-        # than an unknown turn id.
-        progress.start(turn_id, user.id)
-    lock = _turn_lock(session_id)
-    if not lock.acquire(blocking=False):
-        raise HTTPException(409, "A turn is already running for this session")
-    try:
-        result = await run_in_threadpool(agent.run_turn, workspace, message, False, turn_id,
-                                         user.token(), True, "Thinking about your objective")
-    finally:
-        lock.release()
-    page = result.page
-    # The exercises the roadmap turn invented are stored with it: each is answerable later by its
-    # open_action, which is what makes clicking a roadmap item a database read instead of a turn.
-    if result.exercises:
-        await run_in_threadpool(
-            store.save_pages,
-            session_id,
-            list(result.exercises.values()),
-            list(result.exercises),
-        )
-    await run_in_threadpool(store.save_page, session_id, page, turn_id or None)
-    return PageResponse(session_id=session_id, page=_public(page))
-
-
-@router.post("/start", response_model=PageResponse)
-async def start(body: StartRequest, user: User = Depends(current_user)) -> PageResponse:
+@router.post("/start", response_model=None)
+async def start(body: StartRequest, user: User = Depends(current_user)) -> PageResponse | TurnPending:
     """Creates a session and runs the roadmap turn directly -- no pre-pass. Anything the agent needs
     to ask before it can design a good roadmap, it asks itself, mid-turn, with the ask_human tool
-    (see agent.py's INSTRUCTOR_TOOLS and PAGE_SYSTEM_PROMPT)."""
+    (see agent.py's INSTRUCTOR_TOOLS and PAGE_SYSTEM_PROMPT).
+
+    The turn itself runs in the background (see _start_turn), not on this request -- a roadmap turn
+    clones a repository and writes every exercise, and this is the one answer that can genuinely take
+    over a minute."""
     objective = body.objective.strip()
     if not objective:
         raise HTTPException(400, "objective must not be empty")
     session_id = store.new_session_id()
+    turn_id = body.turn_id or uuid.uuid4().hex
     await run_in_threadpool(store.create_session, session_id, user.id, objective)
-    return await _run_roadmap_turn(session_id, objective, body.turn_id, user)
+
+    def work() -> dict:
+        workspace = store.workspace_for(session_id)
+        message = (
+            f"Learning objective: {objective}\n\n"
+            f"Propose the project roadmap page. {agent.variety_hint()}"
+        )
+        result = agent.run_turn(workspace, message, False, turn_id, user.token(), True,
+                                "Thinking about your objective")
+        # The exercises the roadmap turn invented are stored with it: each is answerable later by its
+        # open_action, which is what makes clicking a roadmap item a database read instead of a turn.
+        if result.exercises:
+            store.save_pages(session_id, list(result.exercises.values()), list(result.exercises))
+        store.save_page(session_id, result.page, turn_id)
+        return result.page
+
+    return await _start_turn(session_id, turn_id, user.id, work)
 
 
 @router.get("/{session_id}", response_model=PageResponse)
@@ -211,8 +286,10 @@ async def get_exercise(
     return PageResponse(session_id=session_id, page=_public(page))
 
 
-@router.post("/{session_id}/action", response_model=PageResponse)
-async def act(session_id: str, body: ActionRequest, user: User = Depends(current_user)) -> PageResponse:
+@router.post("/{session_id}/action", response_model=None)
+async def act(
+    session_id: str, body: ActionRequest, user: User = Depends(current_user)
+) -> PageResponse | TurnPending:
     _own_session(session_id, user)
     action = body.action.strip()
     if not action:
@@ -241,27 +318,22 @@ async def act(session_id: str, body: ActionRequest, user: User = Depends(current
     # longer a submission to call out specially, since nothing in this app grades code anymore.
     opening = "Working out the next step"
 
-    message = (
-        f"The learner triggered action '{action}' with payload:\n"
-        f"{json.dumps(body.payload)}\n\n"
-        "Continue the experience and return the next page JSON."
-    )
-    workspace = store.workspace_for(session_id)
-    if body.turn_id:
-        progress.start(body.turn_id, user.id)
-    lock = _turn_lock(session_id)
-    if not lock.acquire(blocking=False):
-        raise HTTPException(409, "A turn is already running for this session")
-    try:
-        result = await run_in_threadpool(agent.run_turn, workspace, message, True, body.turn_id,
-                                         user.token(), False, opening)
-    finally:
-        lock.release()
-    page = result.page
-    # The action id is stored with the page: it is what lets a later "show me this screen again" be a
-    # database read rather than a re-run of the turn that produced it.
-    await run_in_threadpool(store.save_page, session_id, page, action)
-    return PageResponse(session_id=session_id, page=_public(page))
+    turn_id = body.turn_id or uuid.uuid4().hex
+
+    def work() -> dict:
+        workspace = store.workspace_for(session_id)
+        message = (
+            f"The learner triggered action '{action}' with payload:\n"
+            f"{json.dumps(body.payload)}\n\n"
+            "Continue the experience and return the next page JSON."
+        )
+        result = agent.run_turn(workspace, message, True, turn_id, user.token(), False, opening)
+        # The action id is stored with the page: it is what lets a later "show me this screen again"
+        # be a database read rather than a re-run of the turn that produced it.
+        store.save_page(session_id, result.page, action)
+        return result.page
+
+    return await _start_turn(session_id, turn_id, user.id, work)
 
 
 @router.delete("/{session_id}")
