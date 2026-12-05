@@ -381,9 +381,18 @@ Rules:
   unverifiable guess. Base it on what the commit actually did, adapted to the learner's own scaffold
   and names where those differ from the real project's; (5) a small set of tests for this stage (TDD
   style: tests that fail against the empty/previous state) and an instruction to run them locally,
-  confirming they now pass once the given code is in place; (6) a short mention that they'll push the
-  result to a repository of their own and open a pull request
-  on it (the review workflow isn't wired up yet, so do not promise a bot review or name a tool for it).
+  confirming they now pass once the given code is in place; (6) one small, concrete change for the
+  learner to make themselves on top of the code you just gave them, before moving on -- not the next
+  roadmap item's capability, just one more step inside the one you just explained: one more endpoint if
+  this is a FastAPI stage, a different model or hyperparameter to try if this is a data-science stage,
+  one more validation rule, one more field, one more edge case -- whatever is the natural next small
+  move inside this stage's own capability. Name the specific thing to add, not "extend this on your
+  own" -- a vague prompt here is the one place this page would ask them to guess. This step is not
+  graded either; its point is active practice against code that already runs, not verification, so
+  describe what the change should do and leave the shape of the solution to them -- do not give its
+  code; (7) a short mention that they'll push the result to a repository of their own and open a pull
+  request on it (the review workflow isn't wired up yet, so do not promise a bot review or name a tool
+  for it).
   Unlike a `code_editor` page, this page DOES carry an `actions` block -- there is no Submit button
   here to replace it -- with a single action moving on to the next roadmap item, since there is nothing
   here for you to grade yet.
