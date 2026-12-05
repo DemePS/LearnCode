@@ -1080,14 +1080,6 @@ main {
   font-size: 0.85rem;
 }
 
-.ask-ai-hint,
-.ask-ai-run-locally,
-.ask-ai-download {
-  flex: 1 1 0;
-  text-align: center;
-  white-space: nowrap;
-}
-
 /* The full-screen "a turn is running" view (components/ActivityFeed.tsx). It takes over the page for
    20-60s while the agent searches GitHub and reads a real repository, so it is centred, quiet, and
    shows exactly one line at a time -- the point is to make the wait legible, not to entertain. */
