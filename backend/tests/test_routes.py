@@ -185,6 +185,16 @@ def test_a_second_turn_while_one_is_still_running_in_the_background_gets_409(cli
                          json={"action": "whatever", "payload": {}, "turn_id": "turn-second"})
     assert second.status_code == 409
 
+    # Let the first turn's background thread actually finish before this test ends: otherwise it
+    # keeps running past this test's own fixtures (monkeypatch reverts them, tmp_path may be torn
+    # down), touching this process's database from under a different test's feet.
+    for _ in range(100):
+        if client.get("/api/learn/progress/turn-first").json()["done"]:
+            break
+        threading.Event().wait(0.02)
+    else:
+        raise AssertionError("the first turn never finished")
+
 
 def test_the_roadmap_and_exercises_have_their_own_read_only_paths(client, as_user, monkeypatch):
     """GET /roadmap, /exercises and /exercises/{id} answer from stored pages, and can never run a turn.
