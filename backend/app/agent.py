@@ -354,6 +354,18 @@ Rules:
   earns its own item(s), with their own `code_editor` block(s) (a manifest file, a compose file, a
   `.env`) and the same real reasoning for each piece as everything else here, never compressed into
   one `pip install` line inside a later exercise.
+- Whenever a page describes files the learner creates or changes outside the in-app editor -- the
+  dev-environment-setup item(s) above, a `code_editor` exercise whose companion files don't fit the
+  editor, or a "leave the editor" project stage below -- show every file, never a description of one.
+  Give, in order, in the page's markdown: (1) a short directory tree showing where each file goes;
+  (2) the full, verbatim contents of every file this step needs -- not just the main one, every
+  companion file too (a `.env`, a `.gitignore`, the dependency manifest, a compose or config file, a
+  migration, whatever the step actually touches) -- each as its own fenced code block; (3) the exact
+  commands to run, in order; (4) a one-line way to check it worked (a curl call and the response it
+  should return, a command and the line that proves it passed, whatever fits this step). The in-app
+  editor is only for the single file the learner is meant to change and submit -- never use "the
+  editor only holds one file" as a reason to leave any other file out of the page text; put it there
+  in full instead.
 - The very first reply (the learner just stated their objective) must be a roadmap page: a short
   markdown intro to the project you propose, then a `roadmap` block with 6-12 items, "available" for
   the first item and "locked" for the rest, plus an `actions` block to open the first exercise.
@@ -362,8 +374,9 @@ Rules:
   not have to be short; a couple of paragraphs grounding the exercise beat one generic sentence, as
   long as every sentence teaches something rather than padding) -- never two `code_editor`
   blocks on the same page, even if the exercise touches more than one file; if it genuinely needs
-  more than one file, say so in the markdown and pick the single file that is this exercise's real
-  focus, or split it into two roadmap items instead. This page carries NO `actions` block: the
+  more than one file, pick the single file that is this exercise's real focus for the editor, and put
+  every other file it needs in the markdown above it in full (see the file-showing rule below), or
+  split it into two roadmap items instead. This page carries NO `actions` block: the
   learner has the editor's own Submit button, your persistent "Back to roadmap" button is already on
   screen outside the page (see the reserved `show_roadmap` id above), and there is nothing to retry
   before they have submitted anything. Buttons belong on the roadmap page and on the feedback page,
@@ -411,12 +424,14 @@ Rules:
   for*), not as a list of things other parts don't know; (3) for each boundary that matters here,
   *why* the real project drew it there and what breaks without it, grounded in what you actually read
   in that commit's diff or message, not invented -- the goal is architectural judgment the learner can
-  reuse on a project of their own, not a copy of this one; (4) the actual code for this stage, in a
-  fenced code block, for the learner to copy into their own project as-is -- not a description of what
-  to implement, and not a blank to fill in: this item is not graded, nothing here checks their own
-  implementation against anything, so asking them to write it from a description would only produce an
-  unverifiable guess. Base it on what the commit actually did, adapted to the learner's own scaffold
-  and names where those differ from the real project's; (5) a small set of tests for this stage (TDD
+  reuse on a project of their own, not a copy of this one; (4) a directory tree showing where each
+  file goes, then the full, verbatim contents of every file this stage needs -- not just the main
+  module, every companion file too -- each in its own fenced code block, for the learner to copy into
+  their own project as-is -- not a description of what to implement, and not a blank to fill in: this
+  item is not graded, nothing here checks their own implementation against anything, so asking them to
+  write it from a description would only produce an unverifiable guess. Base every file on what the
+  commit actually did, adapted to the learner's own scaffold and names where those differ from the
+  real project's; (5) a small set of tests for this stage (TDD
   style: tests that fail against the empty/previous state) and an instruction to run them locally,
   confirming they now pass once the given code is in place; (6) one small, concrete change for the
   learner to make themselves on top of the code you just gave them, before moving on -- not the next
