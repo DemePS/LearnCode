@@ -836,6 +836,37 @@ def _error_page(detail: str) -> dict:
     }
 
 
+def _is_billing_error(text: str) -> bool:
+    """Whether a turn's error_text (seedagent's own plain-language explanation, see errors.describe)
+    says the account paying for the AI is out of money -- a dead end no amount of retrying can get
+    past, unlike every other failure _error_page's "Try again" button is right to offer: clicking it
+    resends the exact same request and hits the exact same wall. Matched on the message text, not an
+    exception type or status code, because by the time this runs seedagent has already reduced the
+    failure to a string (ui.error_text) -- and because providers word it differently (Anthropic's "no
+    credit left" on HTTP 400, DeepSeek's "Insufficient Balance" on HTTP 402)."""
+    lowered = text.lower()
+    return any(s in lowered for s in (
+        "credit balance", "no credit left", "insufficient balance", "payment required", "(http 402)",
+    ))
+
+
+def _billing_error_page(detail: str) -> dict:
+    """The page for a turn that failed because the account powering the AI ran out of credit.
+
+    No "Try again" here, unlike _error_page: retrying sends the identical request and fails the
+    identical way until someone tops up that account, which is nothing a learner can do from inside a
+    lesson -- a button that promises to fix it is worse than none."""
+    return {
+        "_error": True,
+        "title": "The AI service is out of credit",
+        "blocks": [{"type": "markdown", "content":
+            "The account that powers the AI has run out of credit, so this request couldn't go "
+            "through. This isn't something you can fix from here -- it needs the account topped up by "
+            "whoever runs this deployment. Nothing was lost; come back once that's done.\n\n"
+            f"```\n{detail}\n```"}],
+    }
+
+
 def _malformed_reply_page() -> dict:
     """The page for a turn whose model reply was cut off mid-JSON, twice.
 
@@ -1027,6 +1058,8 @@ def run_turn(workspace: Path, message: str, resume: bool, turn_id: str = "",
                 if not ok:
                     if ui.error_text and "parse tool parameter JSON" in ui.error_text:
                         result = TurnResult(_malformed_reply_page())
+                    elif ui.error_text and _is_billing_error(ui.error_text):
+                        result = TurnResult(_billing_error_page(ui.error_text))
                     else:
                         result = TurnResult(_error_page(
                             ui.error_text or "The agent did not answer (no further detail was reported)."))
@@ -1179,5 +1212,10 @@ def ask(workspace: Path, question: str, context: dict, github_token: str | None 
     if not ok or not ui.final_text.strip():
         if ui.error_text:
             _log.error("[%s] ask() failed: %s", workspace.name, ui.error_text)
+            if _is_billing_error(ui.error_text):
+                # Same dead end as run_turn's _billing_error_page: nothing the learner does in this
+                # widget changes it, so "in a moment" below would be a false promise.
+                return ("Sorry, the AI service is out of credit right now. That needs the account "
+                        "topped up by whoever runs this deployment -- it isn't something a retry fixes.")
         return "Sorry, I couldn't get an answer just now -- try again in a moment."
     return ui.final_text.strip()
