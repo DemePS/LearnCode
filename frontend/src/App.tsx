@@ -619,7 +619,9 @@ function App() {
               ) : openExercise ? (
                 <div className="intro-examples-exercise">
                   <div className="intro-examples-exercise-title">{openExercise.title}</div>
-                  <Md>{markdownOf(openExercise)}</Md>
+                  <div className="block block-markdown">
+                    <Md>{markdownOf(openExercise)}</Md>
+                  </div>
                   <button
                     type="button"
                     className="btn btn-secondary"
@@ -635,7 +637,9 @@ function App() {
                   {exampleRoadmapPage.subtitle && (
                     <p className="page-subtitle">{exampleRoadmapPage.subtitle}</p>
                   )}
-                  <Md>{markdownOf(exampleRoadmapPage)}</Md>
+                  <div className="block block-markdown">
+                    <Md>{markdownOf(exampleRoadmapPage)}</Md>
+                  </div>
                   <p className="roadmap-hint">Click a step to open it.</p>
                   <ol className="block block-roadmap">
                     {roadmapBlock.items.map((item, i) => {
