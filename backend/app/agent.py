@@ -25,7 +25,6 @@ import random
 import re
 import threading
 from contextlib import contextmanager
-from contextvars import ContextVar
 from pathlib import Path
 
 from seedagent import state
@@ -34,7 +33,7 @@ from seedagent.config import _get_client, get_model
 from seedagent.tools import register_tool
 from seedagent.ui import UI
 
-from . import github_lookup, progress, store
+from . import github_lookup, progress
 from .github_lookup import (
     README_SCHEMA as _README_SCHEMA,
     SEARCH_SCHEMA as _SEARCH_REPOS_SCHEMA,
@@ -52,89 +51,17 @@ from .validate_tools import (
     tool_validate_json_roadmap,
 )
 
-# Which session read_project (below) answers for -- a ContextVar, the same pattern github_lookup.py
-# uses for the per-call token, because the tool function itself is registered once, globally, with a
-# fixed signature the model controls (see register_tool below): there is no argument slot for the
-# backend to hand it a session id through, so it has to arrive out of band. Set only around ask()'s
-# own session (see _ask_session), never around run_turn's -- a turn designing the roadmap or an
-# exercise has nothing finished to read back yet, and reading its own still-being-written output would
-# invite it to copy from itself instead of producing fresh content.
-_ask_session_id: ContextVar[str] = ContextVar("_ask_session_id", default="")
-
-
-@contextmanager
-def _ask_session(session_id: str):
-    token = _ask_session_id.set(session_id)
-    try:
-        yield
-    finally:
-        _ask_session_id.reset(token)
-
-
-_READ_PROJECT_SCHEMA = {
-    "name": "read_project",
-    "description": (
-        "Read this learner's own project exactly as it is stored right now: the roadmap (every "
-        "item's title and summary) or one specific exercise's full page, by the open_action "
-        "its roadmap item carries. Use this for a side question (the floating help widget) instead "
-        "of trusting memory of what you wrote earlier -- the question can arrive long after the "
-        "roadmap turn, possibly in a fresh conversation, and this is the one way to be sure your "
-        "answer matches what is actually on their screen and in the database, not what you assume "
-        "you wrote."
-    ),
-    "input_schema": {
-        "type": "object",
-        "properties": {
-            "what": {
-                "type": "string",
-                "enum": ["roadmap", "exercise_list", "exercise"],
-                "description": (
-                    "\"roadmap\" for the full roadmap page; \"exercise_list\" for every exercise's "
-                    "title and open_action, cheap to call first when you don't yet know which one is "
-                    "relevant; \"exercise\" for one exercise's full page (requires open_action)."
-                ),
-            },
-            "open_action": {
-                "type": "string",
-                "description": "Required when what=\"exercise\": the exercise's own open_action, "
-                "from the roadmap or from exercise_list.",
-            },
-        },
-        "required": ["what"],
-    },
-}
-
-
-def tool_read_project(what: str, open_action: str = "") -> str:
-    session_id = _ask_session_id.get()
-    if not session_id:
-        return "No project is attached to this question."
-    if what == "roadmap":
-        page = store.roadmap_page(session_id)
-        return json.dumps(page) if page is not None else "This project has no roadmap yet."
-    if what == "exercise_list":
-        return json.dumps(store.exercises(session_id))
-    if what == "exercise":
-        if not open_action.strip():
-            return "open_action is required when what=\"exercise\"."
-        page = store.exercise_page(session_id, open_action.strip())
-        return json.dumps(page) if page is not None else f"No exercise stored under {open_action!r}."
-    return f"Unknown what={what!r}; expected \"roadmap\", \"exercise_list\" or \"exercise\"."
-
-
 # Ours: the GitHub search, reading a candidate's README, removing the clone (seedagent has no tool that
 # can delete a folder containing .git), reading a clone's own commit history (seedagent's own `git`
 # tool always runs against the session's workspace root, never the clone's own subfolder, so it can
-# never see a clone's history -- see repo_history.py), the two page validators, and read_project (the
-# floating help widget's own window into the database, see above). Everything else the instructor needs
-# is seedagent's own.
+# never see a clone's history -- see repo_history.py), and the two page validators. Everything else the
+# instructor needs is seedagent's own.
 register_tool(_SEARCH_REPOS_SCHEMA, tool_search_repos)
 register_tool(_README_SCHEMA, tool_read_readme)
 register_tool(_DELETE_CLONE_SCHEMA, tool_delete_clone)
 register_tool(_REPO_LOG_SCHEMA, tool_repo_log)
 register_tool(_VALIDATE_ROADMAP_SCHEMA, tool_validate_json_roadmap)
 register_tool(_VALIDATE_EXERCISES_SCHEMA, tool_validate_json_exercises)
-register_tool(_READ_PROJECT_SCHEMA, tool_read_project)
 
 # Deliberately narrow. Not `tools=None`, which offers all 44 of seedagent's tools -- including ones
 # that send mail, change files or run code, none of which this app has any use for. A session offers
@@ -181,11 +108,6 @@ INSTRUCTOR_TOOLS = (
     "validate_json_exercises",
 )
 
-# What ask() offers in addition: read_project, so the floating help widget can look up the actual
-# stored roadmap/exercises instead of relying only on the resumed conversation's own memory of them
-# (see tool_read_project's docstring). Not part of INSTRUCTOR_TOOLS: a roadmap or exercise turn is
-# producing that content for the first time, with nothing finished yet worth reading back.
-ASK_TOOLS = INSTRUCTOR_TOOLS + ("read_project",)
 
 PAGE_SYSTEM_PROMPT = """\
 You are the engine behind a project-based coding-practice app. There is no hand-authored content:
@@ -493,13 +415,11 @@ Rules:
 
 Side questions (floating help widget): the learner can ask a question or request a hint at any
 time, from wherever they currently are, without navigating away -- the message will tell you this is
-happening. Call read_project if you need to know what is actually in their roadmap or in a specific
-exercise before answering -- do not guess from memory of an earlier turn, which can be long gone by
-the time this question arrives, possibly in a fresh conversation that never wrote this project's
-exercises at all. For this one case only, do not return page JSON: answer directly in plain
-markdown prose, a few sentences to a short paragraph, referencing their actual code/situation rather
-than generic advice. Give a hint, a nudge in the right direction, or an explanation of a concept --
-never the full solution code, unless they explicitly ask you to just give them the answer outright.
+happening and give you their current exercise as context when there is one. For this one case only,
+do not return page JSON: answer directly in plain markdown prose, a few sentences to a short
+paragraph, referencing their actual code/situation rather than generic advice. Give a hint, a nudge in
+the right direction, or an explanation of a concept -- never the full solution code, unless they
+explicitly ask you to just give them the answer outright.
 """
 
 
@@ -1117,25 +1037,17 @@ def ask(workspace: Path, question: str, context: dict, github_token: str | None 
     """The floating help-widget side channel: answered in the same session (so it has the full
     conversation -- what project, what exercise) but, per the "Side questions" rule in
     PAGE_SYSTEM_PROMPT, as plain prose rather than a page -- so the answer can be shown alongside
-    whatever is currently on screen without replacing it, unlike run_turn's page swap.
-
-    Also offers read_project (see ASK_TOOLS), bound to this session via workspace.name -- a workspace
-    is always named after its session id (see store.workspace_for) -- so the model can look up the
-    actual stored roadmap/exercises rather than trust the resumed conversation's own memory of them,
-    which is not reliable: a side question can arrive long after the roadmap turn, in a conversation
-    whose earlier content may no longer be in its context window."""
+    whatever is currently on screen without replacing it, unlike run_turn's page swap."""
     message = (
         "The learner asked a question via the floating help widget. This is a side question, not a "
         "page navigation: answer it in plain markdown prose only, per the \"Side questions\" rule -- "
-        "do not return page JSON, and nothing about their current screen should need to change. Call "
-        "read_project if you need to see their actual roadmap or a specific exercise rather than "
-        "guessing from memory.\n\n"
+        "do not return page JSON, and nothing about their current screen should need to change.\n\n"
         f"Question: {question}\n\n"
         f"Context (their current exercise, if any): {json.dumps(context)}"
     )
     ui = CaptureUI(prefix=workspace.name)
-    with github_lookup.use_token(github_token), _turn_slot(""), _ask_session(workspace.name):
-        with _agent_session(workspace, ui, ASK_TOOLS, True) as _sess:
+    with github_lookup.use_token(github_token), _turn_slot(""):
+        with _agent_session(workspace, ui, INSTRUCTOR_TOOLS, True) as _sess:
             try:
                 ok = _streamed_send(ui, message)
             except ValueError:
