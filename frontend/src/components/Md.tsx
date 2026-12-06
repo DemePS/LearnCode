@@ -1,28 +1,20 @@
-import ReactMarkdown from "react-markdown";
-import rehypeHighlight from "rehype-highlight";
-import remarkGfm from "remark-gfm";
+import { lazy, Suspense } from "react";
 
 /** The agent writes GitHub-flavored markdown (tables especially, for things like "how we'll scale
  * down dbt" comparisons) -- plain react-markdown doesn't parse GFM tables/strikethrough/task lists
- * without this plugin, and falls back to showing the raw "| a | b |" text. Used everywhere a block
- * renders agent-written markdown, so no block forgets it.
+ * without remark-gfm, and fenced code needs rehype-highlight/highlight.js to be coloured instead of
+ * flat monochrome text. Used everywhere a block renders agent-written markdown, so no block forgets
+ * it.
  *
- * rehype-highlight is what colours fenced code blocks. Without it a fence like ```python parsed
- * correctly and even kept its `language-python` class, but nothing read that class, so the code was
- * rendered as flat monochrome text -- the markdown was never the problem. It tokenises with
- * highlight.js and emits `<span class="hljs-keyword">` and friends, which styles.css colours.
- *
- * `detect: false` on purpose: the agent always writes the language after the fence, and letting
- * highlight.js guess would mis-colour the short snippets it uses (a two-line diff, a shell command).
- * `ignoreMissing` additionally keeps a fence whose language the agent invented from throwing and
- * taking the whole page down with it -- it degrades to unstyled code instead. */
+ * Lazy: see MdContent.tsx for why. The fallback is the raw, unrendered text rather than nothing --
+ * it shows for one request, the first time this chunk is ever fetched in a session, and raw markdown
+ * is still readable, which a blank block is not. */
+const MdContent = lazy(() => import("./MdContent"));
+
 export function Md({ children }: { children: string }) {
   return (
-    <ReactMarkdown
-      remarkPlugins={[remarkGfm]}
-      rehypePlugins={[[rehypeHighlight, { detect: false, ignoreMissing: true }]]}
-    >
-      {children}
-    </ReactMarkdown>
+    <Suspense fallback={<div className="md-loading">{children}</div>}>
+      <MdContent>{children}</MdContent>
+    </Suspense>
   );
 }

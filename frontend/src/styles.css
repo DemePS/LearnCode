@@ -757,6 +757,12 @@ main {
   gap: 10px;
 }
 
+/* Md.tsx's Suspense fallback: raw markdown text while its chunk loads, shown for one request per
+   session at most. white-space keeps the agent's own line breaks readable before it's parsed. */
+.md-loading {
+  white-space: pre-wrap;
+}
+
 .block-markdown table {
   width: 100%;
   border-collapse: collapse;
