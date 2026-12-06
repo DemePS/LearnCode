@@ -55,7 +55,6 @@ class RoadmapItem(_Strict):
     id: str
     title: str
     summary: str
-    status: Literal["locked", "available", "in_progress", "done"]
     open_action: str
 
 

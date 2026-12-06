@@ -18,8 +18,7 @@ def roadmap_page(*, actions=()):
         "blocks": [
             {"type": "markdown", "content": "intro"},
             {"type": "roadmap", "items": [
-                {"id": "ex1", "title": "One", "summary": "s", "status": "available",
-                 "open_action": "open_ex1"},
+                {"id": "ex1", "title": "One", "summary": "s", "open_action": "open_ex1"},
             ]},
             *_actions(actions),
         ],
@@ -119,7 +118,7 @@ def test_an_action_needs_no_label():
     assert actions.type == "actions" and actions.items[0].label is None
     assert ps.validate_roadmap_page({"title": "T", "blocks": [
         {"type": "roadmap", "items": [{"id": "ex1", "title": "One", "summary": "s",
-                                       "status": "available", "open_action": "open_ex1"}]},
+                                       "open_action": "open_ex1"}]},
         {"type": "actions", "items": [{"action": "open_ex1"}]}]}) == []
 
 

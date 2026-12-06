@@ -252,20 +252,17 @@ Each Block is one of (the "type" field selects which):
   A short row of progress numbers (e.g. "Exercises done" / "3 of 7").
 
 - {"type": "roadmap", "items": [
-      {"id": str, "title": str, "summary": str,
-       "status": "locked"|"available"|"in_progress"|"done",
-       "open_action": str}, ...]}
+      {"id": str, "title": str, "summary": str, "open_action": str}, ...]}
   The project broken into real, buildable components, in the order they should be built (each one
   depends on what came before, like a real codebase: data model, then core logic, then the API layer
-  that uses it, then edge cases...). `status` is informational only -- progress and the recommended
-  order, shown so the learner knows where they are and what's suggested next -- it is never a gate:
-  every item's `open_action` must work regardless of status, "locked" included, because the learner
-  is free to explore or jump ahead even though doing things in order is encouraged. `open_action` is
-  an action id of your own choosing that, when the learner clicks that item, is sent back to you (see
-  Actions below) -- use it to know which exercise to open. When they open one out of the recommended
-  order, just open it normally; only add a brief, friendly heads-up in the markdown above it if it
-  genuinely depends on something from an earlier exercise they haven't finished yet -- never refuse or
-  redirect them back to the roadmap instead.
+  that uses it, then edge cases...). The order is a recommendation, never a gate: every item's
+  `open_action` must work regardless of order, because the learner is free to explore or jump ahead
+  even though doing things in order is encouraged. `open_action` is an action id of your own choosing
+  that, when the learner clicks that item, is sent back to you (see Actions below) -- use it to know
+  which exercise to open. When they open one out of the recommended order, just open it normally; only
+  add a brief, friendly heads-up in the markdown above it if it genuinely depends on something from an
+  earlier exercise they haven't finished yet -- never refuse or redirect them back to the roadmap
+  instead.
 
 - {"type": "actions", "items": [{"action": str, "style": "primary"|"secondary"}, ...]}
   Buttons. `action` is an id of your own choosing, echoed back to you when clicked, with an empty

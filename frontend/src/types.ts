@@ -3,8 +3,6 @@
  * instructed but not type-checked source) and PageRenderer must cope with a block missing a field
  * it expected. */
 
-export type BlockStatus = "locked" | "available" | "in_progress" | "done";
-
 export interface MarkdownBlock {
   type: "markdown";
   content: string;
@@ -19,9 +17,6 @@ export interface RoadmapItem {
   id: string;
   title: string;
   summary: string;
-  /** Informational only -- progress and recommended order, never a gate. Every item opens via
-   * open_action regardless of status; the learner can work through the project in any order. */
-  status: BlockStatus;
   open_action: string;
 }
 
