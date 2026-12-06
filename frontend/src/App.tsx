@@ -6,7 +6,6 @@ import {
   getMe,
   getRoadmap,
   getSession,
-  listSessions,
   logout,
   sendAction,
   startSession,
@@ -147,19 +146,18 @@ function App() {
       .finally(() => setAuthChecked(true));
   }, []);
 
-  /** Resume the project this browser was last on.
+  /** Land wherever the URL says, or on the project list.
    *
-   * localStorage is a hint, not a source of truth (it is per browser, and can outlive the session it
-   * names), so an id it does not recognise falls through to the server's own list. A learner opening
-   * the app on a second machine then still lands in their most recent project rather than on a blank
-   * form. Only if there is nothing at all does the objective form appear. */
+   * A direct link to a project/roadmap/exercise still wins -- that is what a reload or a shared link
+   * asked for, and it says which screen the learner was on, not just which project. Anything else
+   * (starting at "/", or a direct link that no longer resolves) lands on the list: a learner picks a
+   * project explicitly instead of being dropped back into whichever one they last touched, which used
+   * to happen even on a fresh "/" visit and hid the list behind a button inside that project. */
   useEffect(() => {
     if (!authChecked || !me) return;
     let cancelled = false;
 
     async function resume() {
-      // A URL naming a project wins over localStorage: it is what a reload or a shared link asked for,
-      // and it says which screen they were on, not just which project.
       const fromUrl = routeForPath(window.location.pathname);
       if (fromUrl.screen === "project" || fromUrl.screen === "roadmap" || fromUrl.screen === "exercise") {
         try {
@@ -175,42 +173,21 @@ function App() {
           setPage(res.page);
           return;
         } catch {
-          // Gone, someone else's, or no such exercise: fall through to the list below. The URL is
-          // corrected there rather than left pointing at a project that cannot be shown.
+          // Gone, someone else's, or no such exercise: land on the list below, rather than left
+          // pointing at a project that cannot be shown.
         }
       }
-      const stored = localStorage.getItem(SESSION_STORAGE_KEY);
-      if (stored) {
-        try {
-          const res = await getSession(stored);
-          if (cancelled) return;
-          setSessionId(stored);
-          setPage(res.page);
-          return;
-        } catch {
-          // A 404 (gone, or someone else's), a 409 etc. -- fall through to the list below.
-          localStorage.removeItem(SESSION_STORAGE_KEY);
-        }
+      if (fromUrl.screen === "admin" || fromUrl.screen === "projects") {
+        // `route`'s own initial state already matches the URL, so the right screen is already
+        // showing -- there is nothing here to resume.
+        return;
       }
-      try {
-        const { sessions } = await listSessions();
-        if (cancelled) return;
-        const newest = sessions[0];
-        if (newest) {
-          const res = await getSession(newest.id);
-          if (cancelled) return;
-          localStorage.setItem(SESSION_STORAGE_KEY, newest.id);
-          setSessionId(newest.id);
-          setPage(res.page);
-          return;
-        }
-      } catch {
-        // No sessions (or the list could not be read): show the objective form.
-      }
-      if (!cancelled) {
-        setSessionId(null);
-        setPage(null);
-      }
+      if (cancelled) return;
+      localStorage.removeItem(SESSION_STORAGE_KEY);
+      setSessionId(null);
+      setPage(null);
+      navigate({ screen: "projects" }, true);
+      setRoute({ screen: "projects" });
     }
 
     resume()
@@ -596,8 +573,10 @@ function App() {
             {busy ? "Thinking…" : "Start"}
           </button>
           {/* The form is the only screen a learner with no project ever sees, so this is the way in
-              to the list: without it, "My projects" lives inside a project they do not have yet. */}
-          <button type="button" className="btn btn-link" onClick={() => { navigate({ screen: "projects" }); setRoute({ screen: "projects" }); }}>
+              to the list: without it, "My projects" lives inside a project they do not have yet. A
+              real button, not a muted link, since it is as legitimate a thing to do here as starting
+              a new one -- easy to miss as a plain link next to the "Start" button it sits below. */}
+          <button type="button" className="btn btn-secondary" onClick={() => { navigate({ screen: "projects" }); setRoute({ screen: "projects" }); }}>
             My projects
           </button>
           {error && <p className="error">{error}</p>}

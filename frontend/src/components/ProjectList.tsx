@@ -82,42 +82,61 @@ export function ProjectList({
         </p>
       )}
       <ul className="project-list">
-        {(sessions ?? []).map((s) => (
-          <li key={s.id} className="project-row">
-            <button className="project-open" onClick={() => onOpen(s.id)}>
-              <span className="project-objective">{s.title ?? s.objective}</span>
-              <span className="project-meta">
-                {ago(s.updated_at)}
-                {s.id === currentSessionId && " · open now"}
-              </span>
-            </button>
-            {confirming === s.id ? (
-              <span className="project-confirm">
-                <span className="project-confirm-text">Delete this project and its clones?</span>
+        {(sessions ?? []).map((s) => {
+          // title is null until the roadmap turn completes (see SessionSummary): the row exists --
+          // the objective is already known -- but there is no page yet to open, so the generating
+          // project reads as busy rather than as a dead link.
+          const generating = s.title === null;
+          return (
+            <li key={s.id} className="project-row">
+              <button
+                className="project-open"
+                onClick={() => onOpen(s.id)}
+                disabled={generating}
+              >
+                <span className="project-objective">{s.title ?? s.objective}</span>
+                <span className="project-meta">
+                  {generating ? (
+                    <span className="project-generating">
+                      <span className="project-generating-spinner" />
+                      Still generating…
+                    </span>
+                  ) : (
+                    <>
+                      {ago(s.updated_at)}
+                      {s.id === currentSessionId && " · open now"}
+                    </>
+                  )}
+                </span>
+              </button>
+              {confirming === s.id ? (
+                <span className="project-confirm">
+                  <span className="project-confirm-text">Delete this project?</span>
+                  <button
+                    className="btn btn-link btn-danger"
+                    onClick={() => handleDelete(s.id)}
+                    disabled={deleting === s.id}
+                  >
+                    {deleting === s.id ? "Deleting…" : "Delete"}
+                  </button>
+                  <button className="btn btn-link" onClick={() => setConfirming(null)} disabled={deleting === s.id}>
+                    Cancel
+                  </button>
+                </span>
+              ) : (
                 <button
                   className="btn btn-link btn-danger"
-                  onClick={() => handleDelete(s.id)}
-                  disabled={deleting === s.id}
+                  onClick={() => {
+                    setError(null);
+                    setConfirming(s.id);
+                  }}
                 >
-                  {deleting === s.id ? "Deleting…" : "Delete"}
+                  Delete
                 </button>
-                <button className="btn btn-link" onClick={() => setConfirming(null)} disabled={deleting === s.id}>
-                  Cancel
-                </button>
-              </span>
-            ) : (
-              <button
-                className="btn btn-link btn-danger"
-                onClick={() => {
-                  setError(null);
-                  setConfirming(s.id);
-                }}
-              >
-                Delete
-              </button>
-            )}
-          </li>
-        ))}
+              )}
+            </li>
+          );
+        })}
       </ul>
     </div>
   );

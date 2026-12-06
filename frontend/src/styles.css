@@ -203,7 +203,7 @@ main {
 }
 
 /* The way in to the project list from the only screen a learner with no project ever sees. */
-.objective-form .btn-link {
+.objective-form .btn-secondary {
   display: block;
   margin-top: 16px;
 }
@@ -542,6 +542,10 @@ main {
   cursor: pointer;
 }
 
+.project-open:disabled {
+  cursor: default;
+}
+
 .project-objective {
   font-weight: 600;
 }
@@ -549,6 +553,29 @@ main {
 .project-meta {
   color: var(--muted);
   font-size: 0.85rem;
+}
+
+/* A project whose roadmap turn hasn't finished yet: no page exists to open, so the row reads as
+   busy rather than as a dead link. Small and inline, unlike .working-spinner's full-screen one. */
+.project-generating {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.project-generating-spinner {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+  animation: working-spin 2.4s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .project-generating-spinner {
+    animation: none;
+  }
 }
 
 .project-confirm {
