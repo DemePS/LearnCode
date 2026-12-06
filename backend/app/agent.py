@@ -181,11 +181,13 @@ INSTRUCTOR_TOOLS = (
     "validate_json_exercises",
 )
 
-# What ask() offers in addition: read_project, so the floating help widget can look up the actual
-# stored roadmap/exercises instead of relying only on the resumed conversation's own memory of them
-# (see tool_read_project's docstring). Not part of INSTRUCTOR_TOOLS: a roadmap or exercise turn is
-# producing that content for the first time, with nothing finished yet worth reading back.
-ASK_TOOLS = INSTRUCTOR_TOOLS + ("read_project",)
+# What the floating help widget offers, instead of INSTRUCTOR_TOOLS: a side question is answered in
+# prose, never page JSON, so none of the instructor's repo-search/clone/browse machinery or the page
+# validators apply here -- carrying them over (as this once did) just let a quick question pay for a
+# repo clone or a web search it never needed. read_project (see its own docstring) is what a side
+# question actually needs: the real, current roadmap/exercises, rather than the resumed conversation's
+# own possibly-stale memory of them.
+ASK_TOOLS = ("read_project",)
 
 PAGE_SYSTEM_PROMPT = """\
 You are the engine behind a project-based coding-practice app. There is no hand-authored content:
