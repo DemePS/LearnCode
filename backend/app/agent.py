@@ -1114,8 +1114,8 @@ def _split_exercises(payload: dict) -> TurnResult:
     return TurnResult(roadmap, exercises)
 
 def ask(workspace: Path, question: str, context: dict, github_token: str | None = None) -> str:
-    """The floating help-widget side channel: answered in the same session (so it has the full
-    conversation -- what project, what exercise) but, per the "Side questions" rule in
+    """The floating help-widget side channel: answered with the project's conversation so far as
+    context (so it knows what project, what exercise) but, per the "Side questions" rule in
     PAGE_SYSTEM_PROMPT, as plain prose rather than a page -- so the answer can be shown alongside
     whatever is currently on screen without replacing it, unlike run_turn's page swap.
 
@@ -1123,7 +1123,14 @@ def ask(workspace: Path, question: str, context: dict, github_token: str | None 
     is always named after its session id (see store.workspace_for) -- so the model can look up the
     actual stored roadmap/exercises rather than trust the resumed conversation's own memory of them,
     which is not reliable: a side question can arrive long after the roadmap turn, in a conversation
-    whose earlier content may no longer be in its context window."""
+    whose earlier content may no longer be in its context window.
+
+    This call's own exchange is never left in that history: run_turn doesn't need it (whatever it would
+    need is already in the database, read back with read_project when it is), and leaving it in caused
+    the opposite problem too -- the next run_turn resuming this same conversation would see a tool call
+    (read_project) its own turn never offers, and try it again anyway, which the backend then has to
+    reject as an unknown tool. The conversation file is restored to whatever it held right before this
+    call, no matter what this call did to it."""
     message = (
         "The learner asked a question via the floating help widget. This is a side question, not a "
         "page navigation: answer it in plain markdown prose only, per the \"Side questions\" rule -- "
@@ -1136,6 +1143,14 @@ def ask(workspace: Path, question: str, context: dict, github_token: str | None 
     ui = CaptureUI(prefix=workspace.name)
     with github_lookup.use_token(github_token), _turn_slot(""), _ask_session(workspace.name):
         with _agent_session(workspace, ui, ASK_TOOLS, True) as _sess:
+            # None in tests, where the mock session never calls the real open_project that would set
+            # it -- nothing to snapshot or restore there, since no file is ever written either.
+            conversation_file = _sess.conversation_file
+            snapshot = (
+                conversation_file.read_bytes()
+                if conversation_file is not None and conversation_file.is_file()
+                else None
+            )
             try:
                 ok = _streamed_send(ui, message)
             except ValueError:
@@ -1144,6 +1159,12 @@ def ask(workspace: Path, question: str, context: dict, github_token: str | None 
                 # failure we could have fixed ourselves.
                 ok = False
                 ui.error_text = "the model's reply was cut off mid-JSON"
+            finally:
+                if conversation_file is not None:
+                    if snapshot is None:
+                        conversation_file.unlink(missing_ok=True)
+                    else:
+                        conversation_file.write_bytes(snapshot)
     if not ok or not ui.final_text.strip():
         if ui.error_text:
             _log.error("[%s] ask() failed: %s", workspace.name, ui.error_text)

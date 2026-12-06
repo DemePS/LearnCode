@@ -9,6 +9,7 @@ reach this function at all."""
 from __future__ import annotations
 
 import json
+from contextlib import contextmanager
 
 from app import agent
 
@@ -83,3 +84,37 @@ def test_an_unrecognised_what_is_reported_rather_than_crashing(store):
     with agent._ask_session("whatever"):
         result = agent.tool_read_project(what="feedback")
     assert "Unknown what='feedback'" in result
+
+
+def test_asks_own_exchange_is_never_left_in_the_shared_conversation_file(store, monkeypatch, tmp_path):
+    """run_turn resumes the same persisted conversation ask() does (see ask()'s docstring): if a tool
+    call ask() made (read_project) stayed in it, the next run_turn would see it in its own history and
+    try it again even though its own turn never offers it -- the bug this restore fixes."""
+    conversation_file = tmp_path / "conversation.json"
+    conversation_file.write_text('{"before": true}')
+
+    class _FakeSession:
+        pass
+
+    fake_sess = _FakeSession()
+    fake_sess.conversation_file = conversation_file
+
+    @contextmanager
+    def fake_agent_session(workspace, ui, tools, resume):
+        yield fake_sess
+
+    def fake_streamed_send(ui, message):
+        conversation_file.write_text('{"after": "whatever this call wrote"}')
+        ui.final_text = "the answer"
+        return True
+
+    monkeypatch.setattr(agent, "_agent_session", fake_agent_session)
+    monkeypatch.setattr(agent, "_streamed_send", fake_streamed_send)
+
+    workspace = store.workspaces_dir() / "ask-restore"
+    workspace.mkdir(parents=True, exist_ok=True)
+
+    answer = agent.ask(workspace, "why?", {})
+
+    assert answer == "the answer"
+    assert conversation_file.read_text() == '{"before": true}'
