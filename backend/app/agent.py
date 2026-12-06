@@ -75,7 +75,7 @@ _READ_PROJECT_SCHEMA = {
     "name": "read_project",
     "description": (
         "Read this learner's own project exactly as it is stored right now: the roadmap (every "
-        "item's title, status and summary) or one specific exercise's full page, by the open_action "
+        "item's title and summary) or one specific exercise's full page, by the open_action "
         "its roadmap item carries. Use this for a side question (the floating help widget) instead "
         "of trusting memory of what you wrote earlier -- the question can arrive long after the "
         "roadmap turn, possibly in a fresh conversation, and this is the one way to be sure your "
