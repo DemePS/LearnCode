@@ -16,6 +16,7 @@ import { AskAI } from "./components/AskAI";
 import { PageRenderer } from "./components/PageRenderer";
 import { EMPTY_INDEX, indexRoadmap, type ExerciseIndex } from "./components/actionLabel";
 import { ProjectList } from "./components/ProjectList";
+import { EXAMPLE_ROADMAPS } from "./exampleRoadmaps";
 import { navigate, routeForPath, type Route } from "./routes";
 import { isPending, type Me, type Page } from "./types";
 
@@ -105,6 +106,9 @@ function App() {
   // persisted: it costs one click and a returning signed-out learner seeing it again is not a cost
   // worth adding localStorage state for.
   const [introSeen, setIntroSeen] = useState(false);
+  // Which of EXAMPLE_ROADMAPS the pre-sign-in screen is showing -- not persisted, same reasoning as
+  // introSeen: it's a free look, not state worth remembering between visits.
+  const [exampleRoadmapIndex, setExampleRoadmapIndex] = useState(0);
   const [sessionId, setSessionId] = useState<string | null>(() =>
     localStorage.getItem(SESSION_STORAGE_KEY),
   );
@@ -429,6 +433,29 @@ function App() {
               </li>
             ))}
           </ul>
+          <div className="intro-examples">
+            <div className="intro-examples-label">See what you'd get:</div>
+            <div className="intro-examples-tabs">
+              {EXAMPLE_ROADMAPS.map((example, i) => (
+                <button
+                  key={example.objective}
+                  type="button"
+                  className={`intro-examples-tab${i === exampleRoadmapIndex ? " active" : ""}`}
+                  onClick={() => setExampleRoadmapIndex(i)}
+                >
+                  {example.objective}
+                </button>
+              ))}
+            </div>
+            <ol className="block block-roadmap">
+              {EXAMPLE_ROADMAPS[exampleRoadmapIndex].items.map((item) => (
+                <li className="roadmap-item" key={item.title}>
+                  <span className="roadmap-title">{item.title}</span>
+                  <span className="roadmap-summary">{item.summary}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
           <button className="btn btn-primary" onClick={() => setIntroSeen(true)}>
             Get started
           </button>
