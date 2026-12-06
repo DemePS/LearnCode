@@ -84,18 +84,6 @@ const INTRO_STEPS: { icon: JSX.Element; title: string; text: string }[] = [
     text: "Every exercise shows you the full project files to copy in, one small change left for "
       + "you to make yourself, and the real commands to run -- with Ask AI there if you get stuck.",
   },
-  {
-    icon: (
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
-          strokeLinecap="round" strokeLinejoin="round">
-        <path d="M12 3v12m0 0 4-4m-4 4-4-4" />
-        <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
-      </svg>
-    ),
-    title: "Run it for real",
-    text: "Download the project at any point and run it on your own machine -- useful for anything "
-      + "the server can't run for you, like GPU-bound work.",
-  },
 ];
 
 const SESSION_STORAGE_KEY = "learncode.session_id";
