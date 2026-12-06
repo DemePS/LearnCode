@@ -417,6 +417,7 @@ function App() {
         </a>
         <div className="signin intro">
           <h1>LearnCode</h1>
+          <p className="intro-tagline">Break out from tutorial hell.</p>
           <p>Here's how it works, before you sign in:</p>
           <ul className="intro-steps">
             {INTRO_STEPS.map((step) => (
