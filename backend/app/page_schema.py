@@ -23,6 +23,16 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 # always sends exactly this, whether or not the page has a button carrying it.
 RESERVED_ACTION = "show_roadmap"
 
+# The "Try again" button on every error page (see agent.py's _error_page, _malformed_reply_page,
+# _billing_error_page) -- always this literal id, on purpose, unlike an exercise's own open_action:
+# routes.py must treat it as the one action that is never answered from storage. Every other action id
+# is meant to be stable (clicking "open_ex2" twice should show the same exercise, not run the turn
+# twice), but a failed turn's own result also gets saved under whatever action produced it -- including
+# a second "retry" click's own prior failure -- so without this special case, routes.py's "already
+# have a stored page for this action? serve it" shortcut would serve back the first retry's failure
+# forever, never actually calling the model again, even once whatever was wrong is fixed.
+RETRY_ACTION = "retry"
+
 # Action ids that look like asking for help rather than moving through the project. The learner has a
 # dedicated "Ask AI" widget on screen at all times, so a page button offering a hint or a chat duplicates
 # it, and the prompt already forbids it -- this is what makes the rule enforceable rather than advisory.

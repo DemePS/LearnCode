@@ -331,6 +331,42 @@ def test_back_to_roadmap_is_navigation_not_a_turn(client, as_user, monkeypatch):
                        json={"action": "show_roadmap", "payload": {}}).status_code == 404
 
 
+def test_retry_always_runs_a_fresh_turn_even_after_an_earlier_retry_failed(client, as_user, monkeypatch):
+    """"Try again" sends the same literal action id every time an error page offers it (see
+    page_schema.RETRY_ACTION) -- unlike an exercise's own open_action, it must never be answered from
+    storage: a failed turn's page is saved under whatever action produced it just like any other, so a
+    *second* click of "Try again" would otherwise find the *first* retry's own failure already stored
+    and serve that back forever, never calling the model again even once the underlying problem (no
+    credit, a network blip) is fixed. This is exactly what a learner saw as "I click, it still doesn't
+    work" after a transient failure that had, in fact, cleared up by the second click."""
+    as_user()
+    monkeypatch.setattr(agent, "_grounding_note", lambda ui: None)
+    sid = client.post("/api/learn/start",
+                      json={"objective": "learn FastAPI", "history": []}).json()["session_id"]
+
+    calls = {"n": 0}
+
+    def flaky_turn(*args, **kwargs):
+        calls["n"] += 1
+        if calls["n"] < 3:
+            return agent.TurnResult(agent._error_page(f"attempt {calls['n']} failed"))
+        return agent.TurnResult({"title": "Recovered", "blocks": [{"type": "markdown", "content": "ok"}]})
+
+    monkeypatch.setattr(agent, "run_turn", flaky_turn)
+
+    first = client.post(f"/api/learn/{sid}/action", json={"action": "submit_ex1", "payload": {}}).json()
+    assert first["page"]["title"] == "Something went wrong"
+
+    second = client.post(f"/api/learn/{sid}/action", json={"action": "retry", "payload": {}}).json()
+    assert second["page"]["title"] == "Something went wrong", "the first retry is still expected to fail"
+
+    third = client.post(f"/api/learn/{sid}/action", json={"action": "retry", "payload": {}}).json()
+    assert third["page"]["title"] == "Recovered", (
+        "the second retry must call the model again, not re-serve the first retry's stored failure"
+    )
+    assert calls["n"] == 3
+
+
 def test_a_failed_turn_still_answers_with_a_page(client, as_user, monkeypatch):
     """A model failure is the learner's to see, not a 500.
 

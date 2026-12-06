@@ -35,6 +35,7 @@ from seedagent.tools import register_tool
 from seedagent.ui import UI
 
 from . import github_lookup, progress, store
+from .page_schema import RETRY_ACTION
 from .github_lookup import (
     README_SCHEMA as _README_SCHEMA,
     SEARCH_SCHEMA as _SEARCH_REPOS_SCHEMA,
@@ -831,7 +832,7 @@ def _error_page(detail: str) -> dict:
         "title": "Something went wrong",
         "blocks": [
             {"type": "markdown", "content": f"The agent's reply could not be read as a page.\n\n```\n{detail}\n```"},
-            {"type": "actions", "items": [{"action": "retry", "label": "Try again", "style": "primary"}]},
+            {"type": "actions", "items": [{"action": RETRY_ACTION, "label": "Try again", "style": "primary"}]},
         ],
     }
 
@@ -869,7 +870,7 @@ def _billing_error_page(detail: str) -> dict:
                 "through. This isn't something you can fix from here -- it needs the account topped up "
                 "by whoever runs this deployment. Nothing was lost; press Try again once that's "
                 f"done.\n\n```\n{detail}\n```"},
-            {"type": "actions", "items": [{"action": "retry", "label": "Try again", "style": "primary"}]},
+            {"type": "actions", "items": [{"action": RETRY_ACTION, "label": "Try again", "style": "primary"}]},
         ],
     }
 

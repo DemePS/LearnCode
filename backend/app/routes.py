@@ -24,7 +24,7 @@ from starlette.concurrency import run_in_threadpool
 from . import agent, progress, store
 from .auth import current_user, optional_user
 from .db import LearnSession, User
-from .page_schema import RESERVED_ACTION as SHOW_ROADMAP_ACTION
+from .page_schema import RESERVED_ACTION as SHOW_ROADMAP_ACTION, RETRY_ACTION
 from .schemas import (
     ActionRequest,
     AnswerRequest,
@@ -311,9 +311,16 @@ async def act(
     # cloned code was in context, so it is read back rather than regenerated. Every exercise is stored
     # under its own open_action (see store.save_pages), so this one lookup covers opening an exercise,
     # going back to a previous one, and any other action the agent already answered and stored earlier.
-    stored = await run_in_threadpool(store.page_for_action, session_id, action)
-    if stored is not None:
-        return PageResponse(session_id=session_id, page=_public(stored))
+    #
+    # Except RETRY_ACTION: every error page's "Try again" button sends this same literal id (see
+    # page_schema.RETRY_ACTION), and a failed turn's result is saved under it just like any other
+    # action's page (below). Answering it from storage would mean the *second* click of "Try again"
+    # serves back the *first* retry's own failure forever -- never calling the model again, even once
+    # whatever was wrong (no credit, a network blip) is fixed. It must always run a fresh turn.
+    if action != RETRY_ACTION:
+        stored = await run_in_threadpool(store.page_for_action, session_id, action)
+        if stored is not None:
+            return PageResponse(session_id=session_id, page=_public(stored))
 
     # The feed's first line, before any tool has run. These turns continue an existing project rather
     # than starting from an objective, so the generic wording fits every one of them -- there is no
