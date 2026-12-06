@@ -16,9 +16,22 @@ import { AskAI } from "./components/AskAI";
 import { PageRenderer } from "./components/PageRenderer";
 import { EMPTY_INDEX, indexRoadmap, type ExerciseIndex } from "./components/actionLabel";
 import { ProjectList } from "./components/ProjectList";
-import { EXAMPLE_ROADMAPS } from "./exampleRoadmaps";
+import { Md } from "./components/Md";
+import { DEMO_FREE_EXERCISES, DEMO_ROADMAPS, previewText } from "./exampleRoadmaps";
 import { navigate, routeForPath, type Route } from "./routes";
 import { isPending, type Me, type Page } from "./types";
+
+const PENDING_OBJECTIVE_KEY = "learncode_pending_objective";
+
+/** Carries a demo roadmap's objective across the GitHub OAuth redirect (a full navigation, so no
+ * component state survives it), so "Commencer cette roadmap" hands the real app a pre-filled
+ * objective instead of landing on a blank form right after sign-in asks for the same sentence
+ * again. null for the plain "start fresh" button. */
+function startSignIn(objective: string | null) {
+  if (objective) localStorage.setItem(PENDING_OBJECTIVE_KEY, objective);
+  else localStorage.removeItem(PENDING_OBJECTIVE_KEY);
+  window.location.href = GITHUB_LOGIN_URL;
+}
 
 /** The four steps on the pre-sign-in intro screen: an icon (plain inline SVG -- no image asset or
  * icon library, since nothing here is a screenshot of the real product), a title and the body text.
@@ -102,18 +115,28 @@ function App() {
   // app) are decided from it, so nothing else may render before it resolves.
   const [me, setMe] = useState<Me | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
-  // Shown once, before the sign-in screen, so a learner knows what they are signing in to -- not
-  // persisted: it costs one click and a returning signed-out learner seeing it again is not a cost
-  // worth adding localStorage state for.
-  const [introSeen, setIntroSeen] = useState(false);
-  // Which of EXAMPLE_ROADMAPS the pre-sign-in screen is showing -- not persisted, same reasoning as
-  // introSeen: it's a free look, not state worth remembering between visits.
+  // Whether the pre-sign-in screen is showing the examples browser instead of the sign-in pitch --
+  // its own screen, reached from "New here? See some examples first »", not content embedded inside
+  // the landing page itself. Not persisted: it's a free look, not state worth remembering between
+  // visits.
+  const [showExamples, setShowExamples] = useState(false);
+  // Which of DEMO_ROADMAPS the examples screen is showing, and where in it. demoItemIndex is the
+  // open exercise (null = the roadmap list itself); demoLocked is shown instead of an exercise at or
+  // past DEMO_FREE_EXERCISES.
   const [exampleRoadmapIndex, setExampleRoadmapIndex] = useState(0);
+  const [demoItemIndex, setDemoItemIndex] = useState<number | null>(null);
+  const [demoLocked, setDemoLocked] = useState(false);
   const [sessionId, setSessionId] = useState<string | null>(() =>
     localStorage.getItem(SESSION_STORAGE_KEY),
   );
   const [page, setPage] = useState<Page | null>(null);
-  const [objective, setObjective] = useState("");
+  // Prefilled from "Commencer cette roadmap" (see startSignIn) when the GitHub redirect lands back
+  // here right after -- consumed once so a later, unrelated project doesn't inherit it.
+  const [objective, setObjective] = useState(() => {
+    const pending = localStorage.getItem(PENDING_OBJECTIVE_KEY);
+    if (pending) localStorage.removeItem(PENDING_OBJECTIVE_KEY);
+    return pending ?? "";
+  });
   const [running, setRunning] = useState(false);
   const busy = running;
   const [error, setError] = useState<string | null>(null);
@@ -410,7 +433,118 @@ function App() {
     return <div className="shell shell-centered">Loading…</div>;
   }
 
-  if (!me && !introSeen) {
+  if (!me) {
+    if (showExamples) {
+      const demo = DEMO_ROADMAPS[exampleRoadmapIndex];
+      return (
+        <div className="shell">
+          <header className="topbar">
+            <span className="brand">LearnCode</span>
+            <div className="topbar-actions">
+              <button className="btn btn-link" onClick={() => setShowExamples(false)}>
+                ← Back to sign in
+              </button>
+            </div>
+          </header>
+          <main>
+            <h1>Try one for real, before you sign in</h1>
+            <div className="intro-examples">
+              <div className="intro-examples-label">
+                Two real roadmaps, open -- the first {DEMO_FREE_EXERCISES} exercises of each
+                included.
+              </div>
+              <div className="intro-examples-tabs">
+                {DEMO_ROADMAPS.map((d, i) => (
+                  <button
+                    key={d.objective}
+                    type="button"
+                    className={`intro-examples-tab${i === exampleRoadmapIndex ? " active" : ""}`}
+                    onClick={() => {
+                      setExampleRoadmapIndex(i);
+                      setDemoItemIndex(null);
+                      setDemoLocked(false);
+                    }}
+                  >
+                    {d.objective}
+                  </button>
+                ))}
+              </div>
+              {demoLocked ? (
+                <div className="intro-examples-locked">
+                  <p>
+                    That's the first {DEMO_FREE_EXERCISES} exercises -- sign in with GitHub to keep
+                    going on a real project of your own.
+                  </p>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => startSignIn(demo.objective)}
+                  >
+                    Sign in with GitHub
+                  </button>
+                  <button type="button" className="btn btn-link" onClick={() => setDemoLocked(false)}>
+                    Back to roadmap
+                  </button>
+                </div>
+              ) : demoItemIndex !== null ? (
+                <div className="intro-examples-exercise">
+                  <div className="intro-examples-exercise-title">
+                    {demo.items[demoItemIndex].title}
+                  </div>
+                  <Md>{demo.items[demoItemIndex].body ?? ""}</Md>
+                  <button type="button" className="btn btn-secondary" onClick={() => setDemoItemIndex(null)}>
+                    Back to roadmap
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <div className="intro-examples-level">{demo.level}</div>
+                  <p className="roadmap-hint">Click a step to open it.</p>
+                  <ol className="block block-roadmap">
+                    {demo.items.map((item, i) => {
+                      const locked = i >= DEMO_FREE_EXERCISES;
+                      return (
+                        <li
+                          key={item.title}
+                          className={`roadmap-item clickable${locked ? " locked" : ""}`}
+                          onClick={() => (locked ? setDemoLocked(true) : setDemoItemIndex(i))}
+                          role="button"
+                          tabIndex={0}
+                        >
+                          <span className="roadmap-title">
+                            {item.title}
+                            {locked && <span className="roadmap-lock" aria-hidden="true"> 🔒</span>}
+                          </span>
+                          <span className="roadmap-summary">{item.summary}</span>
+                          {!locked && item.body && (
+                            <span className="roadmap-item-preview">{previewText(item.body)}</span>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ol>
+                </>
+              )}
+            </div>
+            {!demoLocked && (
+              <div className="intro-cta-row">
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => startSignIn(demo.objective)}
+                >
+                  Continue with this roadmap
+                </button>
+                {/* A full navigation, not a fetch: the browser must follow the OAuth redirect. */}
+                <button type="button" className="btn btn-primary" onClick={() => startSignIn(null)}>
+                  Generate a new roadmap
+                </button>
+              </div>
+            )}
+          </main>
+        </div>
+      );
+    }
     return (
       <div className="shell shell-centered shell-intro">
         <div className="intro-orb intro-orb-a" aria-hidden="true" />
@@ -433,56 +567,10 @@ function App() {
               </li>
             ))}
           </ul>
-          <div className="intro-examples">
-            <div className="intro-examples-label">See what you'd get:</div>
-            <div className="intro-examples-tabs">
-              {EXAMPLE_ROADMAPS.map((example, i) => (
-                <button
-                  key={example.objective}
-                  type="button"
-                  className={`intro-examples-tab${i === exampleRoadmapIndex ? " active" : ""}`}
-                  onClick={() => setExampleRoadmapIndex(i)}
-                >
-                  {example.objective}
-                </button>
-              ))}
-            </div>
-            <ol className="block block-roadmap">
-              {EXAMPLE_ROADMAPS[exampleRoadmapIndex].items.map((item) => (
-                <li className="roadmap-item" key={item.title}>
-                  <span className="roadmap-title">{item.title}</span>
-                  <span className="roadmap-summary">{item.summary}</span>
-                </li>
-              ))}
-            </ol>
-          </div>
-          <button className="btn btn-primary" onClick={() => setIntroSeen(true)}>
-            Get started
+          <a className="btn btn-primary" href={GITHUB_LOGIN_URL}>Sign in with GitHub</a>
+          <button type="button" className="btn btn-link" onClick={() => setShowExamples(true)}>
+            New here? See some examples first »
           </button>
-        </div>
-      </div>
-    );
-  }
-
-  if (!me) {
-    return (
-      <div className="shell shell-centered shell-intro">
-        <div className="intro-orb intro-orb-a" aria-hidden="true" />
-        <div className="intro-orb intro-orb-b" aria-hidden="true" />
-        <a className="intro-credit" href="https://www.flickr.com/photos/151415985@N06/36819065315"
-           target="_blank" rel="noreferrer">
-          Photo by Wallboat (CC0)
-        </a>
-        <div className="signin intro signin-plain">
-          <h1>LearnCode</h1>
-          <p>
-            Learn to build real projects, one exercise at a time. Sign in so your projects follow you
-            between machines -- we only ask GitHub who you are.
-          </p>
-          {/* A full navigation, not a fetch: the browser must follow the OAuth redirect to GitHub. */}
-          <a className="btn btn-primary" href={GITHUB_LOGIN_URL}>
-            Sign in with GitHub
-          </a>
         </div>
       </div>
     );

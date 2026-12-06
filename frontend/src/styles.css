@@ -441,6 +441,90 @@ main {
   background: rgba(255, 255, 255, 0.03);
 }
 
+.intro-examples-level {
+  color: var(--muted);
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-bottom: 8px;
+}
+
+.roadmap-item.locked {
+  opacity: 0.7;
+}
+
+.roadmap-item.clickable.locked:hover {
+  border-color: var(--border);
+  opacity: 0.9;
+}
+
+.roadmap-lock {
+  font-size: 0.8em;
+}
+
+.roadmap-hint {
+  color: var(--muted);
+  font-size: 0.85rem;
+  margin: 0 0 10px;
+}
+
+/* Hidden until hover, rather than always shown, so the list reads as a list of steps first and a
+   taste of what's inside second -- only on request, and only for a step that actually has a page
+   behind it (a locked one never gets this span at all; see App.tsx). */
+.roadmap-item-preview {
+  display: none;
+  color: var(--muted);
+  font-size: 0.82rem;
+  line-height: 1.45;
+  margin-top: 8px;
+}
+
+.roadmap-item.clickable:hover .roadmap-item-preview {
+  display: block;
+}
+
+.intro-examples-locked {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 18px 16px;
+  text-align: center;
+}
+
+.intro-examples-locked p {
+  margin-top: 0;
+  color: var(--text);
+}
+
+.intro-examples-exercise {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 16px;
+}
+
+.intro-examples-exercise-title {
+  font-weight: 700;
+  font-size: 1.05rem;
+  margin-bottom: 10px;
+}
+
+.intro-examples-exercise .btn {
+  margin-top: 14px;
+}
+
+.intro-cta-row {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.intro-cta-row .btn {
+  flex: 1;
+  min-width: 180px;
+  text-align: center;
+}
+
 .intro-steps strong {
   color: var(--text);
 }
@@ -480,14 +564,16 @@ main {
   box-shadow: 0 8px 24px rgba(91, 140, 255, 0.35);
 }
 
-/* The sign-in screen has no step list to read top to bottom -- just a heading, one line, one
- * button -- so it keeps the plain .signin centering instead of the intro's left alignment. */
-.signin.intro.signin-plain {
-  text-align: center;
-}
-
-.signin.intro.signin-plain h1 {
+/* .signin.intro .btn (specificity 0,3,0) turns every button in the intro card into a full-width
+   gradient CTA -- wrong for "New here? ..." which must read as a quiet secondary link, not a second
+   CTA stacked flush under "Sign in with GitHub". Needs .signin.intro repeated to outrank it, not
+   just match it, since .btn-link alone is only one class. */
+.signin.intro .btn-link {
+  display: inline;
   width: auto;
+  background: none;
+  font-weight: 400;
+  margin-top: 12px;
 }
 
 @keyframes intro-card-in {
