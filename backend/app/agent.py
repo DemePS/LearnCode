@@ -186,12 +186,14 @@ INSTRUCTOR_TOOLS = (
 # validators apply here -- carrying them over (as this once did) just let a quick question pay for a
 # repo clone it never needed. read_project (see its own docstring) is what a side question needs for
 # the project itself: the real, current roadmap/exercises, rather than the resumed conversation's own
-# possibly-stale memory of them. web_search/web_open cover the other kind of side question -- a
-# concept, an error message, a library's docs -- that is not in the project at all; left out are
-# web_click/web_back/web_page/web_close, the multi-step interactive browsing an instructor turn does
-# to explore a candidate repository, which a quick question has no reason to do -- search and read the
-# top result is enough here.
-ASK_TOOLS = ("read_project", "web_search", "web_open")
+# possibly-stale memory of them. The full web_* set covers the other kind of side question -- a
+# concept, an error message, a library's docs -- that is not in the project at all: digging into real
+# documentation often takes more than reading the first search result (following a link, paging
+# through a long doc, backing out of a wrong turn), so web_click/web_back/web_page/web_close are
+# offered alongside web_search/web_open rather than left for the instructor alone.
+ASK_TOOLS = (
+    "read_project", "web_search", "web_open", "web_click", "web_back", "web_page", "web_close",
+)
 
 PAGE_SYSTEM_PROMPT = """\
 You are the engine behind a project-based coding-practice app. There is no hand-authored content:
@@ -502,9 +504,10 @@ time, from wherever they currently are, without navigating away -- the message w
 happening. Call read_project if you need to know what is actually in their roadmap or in a specific
 exercise before answering -- do not guess from memory of an earlier turn, which can be long gone by
 the time this question arrives, possibly in a fresh conversation that never wrote this project's
-exercises at all. Call web_search (then web_open on the best result) for a question that isn't about
-their project at all -- a concept, an error message, a library's docs -- rather than answering from
-memory alone. For this one case only, do not return page JSON: answer directly in plain
+exercises at all. Call web_search (then web_open, and web_click/web_page/web_back/web_close as
+needed to dig into the actual documentation) for a question that isn't about their project at all --
+a concept, an error message, a library's docs -- rather than answering from memory alone. For this
+one case only, do not return page JSON: answer directly in plain
 markdown prose, a few sentences to a short paragraph, referencing their actual code/situation rather
 than generic advice. Give a hint, a nudge in the right direction, or an explanation of a concept --
 never the full solution code, unless they explicitly ask you to just give them the answer outright.
