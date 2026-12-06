@@ -225,6 +225,35 @@ def page_for_action(session_id: str, action: str) -> dict | None:
         return row.payload if row is not None else None
 
 
+def last_real_request(session_id: str) -> tuple[str, dict] | None:
+    """The action id and payload the learner actually last triggered, skipping over any RETRY_ACTION
+    rows -- a retry's own result is saved under that same literal id (see routes.py's /action), so it
+    carries no payload of its own and is not what the learner meant to do.
+
+    This is what lets clicking "Try again" on a later action's failure resend the real thing that was
+    attempted, instead of the contentless "the learner triggered action 'retry'" a bare retry id would
+    otherwise produce. None if this session has never saved a non-retry action (e.g. it's still on its
+    very first, unfinished roadmap turn -- see routes.py, which handles that case by replaying the
+    objective instead of calling this)."""
+    from .page_schema import RETRY_ACTION
+
+    try:
+        ensure_session_id(session_id)
+    except ValueError:
+        return None
+    with db.session_scope() as s:
+        row = (
+            s.query(db.Page)
+            .filter(db.Page.session_id == session_id, db.Page.action.isnot(None),
+                    db.Page.action != RETRY_ACTION)
+            .order_by(db.Page.seq.desc())
+            .first()
+        )
+    if row is None:
+        return None
+    return row.action, (row.request_payload or {})
+
+
 def exercise_page(session_id: str, open_action: str) -> dict | None:
     """The stored exercise whose own open_action is this one, or None.
 
@@ -264,12 +293,18 @@ def exercises(session_id: str) -> list[dict]:
     return list(reversed(list(seen.values())))
 
 
-def save_page(session_id: str, page: dict, action: str | None = None) -> db.Page:
+def save_page(
+    session_id: str, page: dict, action: str | None = None, request_payload: dict | None = None
+) -> db.Page:
     """Append the page the agent just produced, as the next seq for this session.
 
     seq is allocated inside the write rather than from a counter kept in memory, so two turns can
     never hand out the same number. The unique constraint on (session_id, seq) is the real guarantee;
-    the retry covers the narrow window where two writers read the same maximum."""
+    the retry covers the narrow window where two writers read the same maximum.
+
+    `request_payload` is the inbound payload that triggered this turn (not the page it produced --
+    that's `page`), kept so a RETRY_ACTION page saved later can be traced back to it; see
+    last_real_request."""
     ensure_session_id(session_id)
     for attempt in (0, 1):
         with db.session_scope() as s:
@@ -286,6 +321,7 @@ def save_page(session_id: str, page: dict, action: str | None = None) -> db.Page
                 kind=db.classify_page(page),
                 action=action,
                 payload=page,
+                request_payload=request_payload,
             )
             s.add(row)
             row_session = s.get(db.LearnSession, session_id)

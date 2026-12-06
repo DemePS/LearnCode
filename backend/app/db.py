@@ -119,6 +119,11 @@ class Page(Base):
     kind: Mapped[str] = mapped_column(String(32), nullable=False)
     action: Mapped[str | None] = mapped_column(String(255))
     payload: Mapped[dict] = mapped_column(JSON, nullable=False)
+    # The inbound payload of the action that produced this page (None for /start's own roadmap turn,
+    # which has no payload to speak of). Kept so a later RETRY_ACTION page -- which carries no payload
+    # of its own -- can be resolved back to what the learner actually asked for; see
+    # store.last_real_request.
+    request_payload: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))
 
 
@@ -198,17 +203,25 @@ def _ensure_columns() -> None:
     tool, inside the roadmap turn itself, so nothing persists that state anymore.
 
     Adds `title`, nullable so every row already there (including ones from before this column existed)
-    reads back as None rather than failing -- store.sessions_for falls back to `objective` for those."""
+    reads back as None rather than failing -- store.sessions_for falls back to `objective` for those.
+
+    Adds `pages.request_payload` the same way, nullable so existing rows (and the roadmap turn, which
+    has none) read back as None -- store.last_real_request skips rows where it is missing rather than
+    treating that as an empty payload that's actually meaningful."""
     inspector = inspect(_engine)
-    if "learn_sessions" not in inspector.get_table_names():
-        return  # create_all(), right before this runs, is about to make the whole table from scratch
-    existing = {c["name"] for c in inspector.get_columns("learn_sessions")}
-    with _engine.begin() as conn:
-        for column in ("clarify_question", "clarify_history"):
-            if column in existing:
-                conn.exec_driver_sql(f"ALTER TABLE learn_sessions DROP COLUMN {column}")
-        if "title" not in existing:
-            conn.exec_driver_sql("ALTER TABLE learn_sessions ADD COLUMN title VARCHAR(300)")
+    if "learn_sessions" in inspector.get_table_names():
+        existing = {c["name"] for c in inspector.get_columns("learn_sessions")}
+        with _engine.begin() as conn:
+            for column in ("clarify_question", "clarify_history"):
+                if column in existing:
+                    conn.exec_driver_sql(f"ALTER TABLE learn_sessions DROP COLUMN {column}")
+            if "title" not in existing:
+                conn.exec_driver_sql("ALTER TABLE learn_sessions ADD COLUMN title VARCHAR(300)")
+    if "pages" in inspector.get_table_names():
+        existing_page_cols = {c["name"] for c in inspector.get_columns("pages")}
+        if "request_payload" not in existing_page_cols:
+            with _engine.begin() as conn:
+                conn.exec_driver_sql("ALTER TABLE pages ADD COLUMN request_payload JSON")
 
 
 def _ready() -> sessionmaker[Session]:

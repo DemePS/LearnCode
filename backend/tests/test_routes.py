@@ -367,6 +367,69 @@ def test_retry_always_runs_a_fresh_turn_even_after_an_earlier_retry_failed(clien
     assert calls["n"] == 3
 
 
+def test_retry_of_a_failed_action_resends_the_original_action_and_payload(client, as_user, monkeypatch):
+    """Clicking "Try again" must not send the model a contentless "the learner triggered action
+    'retry' with payload: {}" -- that's what a learner meant by "no context is sent to the LLM. It
+    does not know the roadmap or the exercises": the renamed action id and the always-empty payload
+    carry nothing of what was actually being attempted. The retry must resend the *original* action
+    and payload instead (see store.last_real_request)."""
+    as_user()
+    monkeypatch.setattr(agent, "_grounding_note", lambda ui: None)
+    sid = client.post("/api/learn/start",
+                      json={"objective": "learn FastAPI", "history": []}).json()["session_id"]
+
+    seen_messages = []
+
+    def failing_turn(workspace, message, resume, turn_id="", github_token=None,
+                     require_grounding=False, opening=""):
+        seen_messages.append(message)
+        return agent.TurnResult(agent._error_page("boom"))
+
+    monkeypatch.setattr(agent, "run_turn", failing_turn)
+    first = client.post(f"/api/learn/{sid}/action",
+                        json={"action": "submit_ex1", "payload": {"code": "print(1)"}}).json()
+    assert first["page"]["title"] == "Something went wrong"
+
+    retry = client.post(f"/api/learn/{sid}/action", json={"action": "retry", "payload": {}}).json()
+    assert retry["page"]["title"] == "Something went wrong"
+
+    assert len(seen_messages) == 2
+    retry_message = seen_messages[1]
+    assert "'submit_ex1'" in retry_message, "the retry must resend the real action, not 'retry'"
+    assert "print(1)" in retry_message, "the retry must resend the real payload, not an empty one"
+
+
+def test_retry_of_a_failed_start_turn_replays_the_objective(client, as_user, monkeypatch):
+    """When the turn that failed is /start's own roadmap-design turn (the likeliest one to hit a
+    billing error -- it's the heaviest call), there is no earlier "real action" to fall back to: the
+    learner's objective, stored on the session row from the moment /start was first called, is what
+    must be resent, with the same resume=False/require_grounding=True /start itself uses -- not the
+    generic "continue the experience" path, which would resume a conversation with nothing useful in
+    it and never call _write_exercises even on a lucky success."""
+    as_user()
+
+    calls = []
+
+    def failing_turn(workspace, message, resume, turn_id="", github_token=None,
+                     require_grounding=False, opening=""):
+        calls.append((message, resume, require_grounding))
+        return agent.TurnResult(agent._billing_error_page("no credit"))
+
+    monkeypatch.setattr(agent, "run_turn", failing_turn)
+    sid = client.post("/api/learn/start",
+                      json={"objective": "learn FastAPI from scratch", "history": []}).json()["session_id"]
+    assert len(calls) == 1
+
+    retry = client.post(f"/api/learn/{sid}/action", json={"action": "retry", "payload": {}}).json()
+    assert retry["page"]["title"] == "The AI service is out of credit"
+    assert len(calls) == 2
+
+    message, resume, require_grounding = calls[1]
+    assert "learn FastAPI from scratch" in message, "the retry must resend the learner's real objective"
+    assert resume is False, "a fresh roadmap turn, not a continuation of a conversation with nothing in it"
+    assert require_grounding is True, "matching /start's own call, so exercises still get written"
+
+
 def test_a_failed_turn_still_answers_with_a_page(client, as_user, monkeypatch):
     """A model failure is the learner's to see, not a 500.
 

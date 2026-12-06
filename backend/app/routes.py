@@ -292,7 +292,7 @@ async def get_exercise(
 async def act(
     session_id: str, body: ActionRequest, user: User = Depends(current_user)
 ) -> PageResponse | TurnPending:
-    _own_session(session_id, user)
+    session_row = _own_session(session_id, user)
     action = body.action.strip()
     if not action:
         raise HTTPException(400, "action must not be empty")
@@ -322,12 +322,63 @@ async def act(
         if stored is not None:
             return PageResponse(session_id=session_id, page=_public(stored))
 
+    turn_id = body.turn_id or uuid.uuid4().hex
+
+    if action == RETRY_ACTION:
+        # A bare "the learner triggered action 'retry' with payload: {}" tells the model nothing --
+        # not the objective, not what was actually being attempted -- because seedagent drops a failed
+        # turn's own instruction from its saved conversation (see loop.py's _send), so a resumed turn
+        # has nothing of the failed attempt left to read either. Reconstruct what was really being
+        # asked instead of resending the placeholder.
+        has_roadmap = await run_in_threadpool(store.sessions_with_roadmap, [session_id])
+        if session_id not in has_roadmap:
+            # Still on the very first turn -- the roadmap was never designed. Replay /start's own
+            # request verbatim: the objective is what the learner actually wants, and is always on
+            # the session row regardless of how many retries came before this one.
+            objective = session_row.objective
+
+            def work() -> dict:
+                workspace = store.workspace_for(session_id)
+                message = (
+                    f"Learning objective: {objective}\n\n"
+                    f"Propose the project roadmap page. {agent.variety_hint()}"
+                )
+                result = agent.run_turn(workspace, message, False, turn_id, user.token(), True,
+                                        "Thinking about your objective")
+                if result.exercises:
+                    store.save_pages(session_id, list(result.exercises.values()), list(result.exercises))
+                store.save_page(session_id, result.page, turn_id)
+                return result.page
+
+            return await _start_turn(session_id, turn_id, user.id, work)
+
+        # A roadmap exists, so this is a retry of some later action that failed. Resend the real
+        # action and payload it was given, not the renamed "retry" -- found by walking back past any
+        # earlier retry attempts to the last action that actually meant something (see
+        # store.last_real_request).
+        original = await run_in_threadpool(store.last_real_request, session_id)
+        retry_action, retry_payload = original if original is not None else (action, body.payload)
+        opening = "Working out the next step"
+
+        def work() -> dict:
+            workspace = store.workspace_for(session_id)
+            message = (
+                f"The learner triggered action '{retry_action}' with payload:\n"
+                f"{json.dumps(retry_payload)}\n\n"
+                "Continue the experience and return the next page JSON."
+            )
+            result = agent.run_turn(workspace, message, True, turn_id, user.token(), False, opening)
+            # Saved under RETRY_ACTION, not retry_action: this is a retry's own result, and must stay
+            # skippable (never answered from storage) like every other retry attempt.
+            store.save_page(session_id, result.page, action)
+            return result.page
+
+        return await _start_turn(session_id, turn_id, user.id, work)
+
     # The feed's first line, before any tool has run. These turns continue an existing project rather
     # than starting from an objective, so the generic wording fits every one of them -- there is no
     # longer a submission to call out specially, since nothing in this app grades code anymore.
     opening = "Working out the next step"
-
-    turn_id = body.turn_id or uuid.uuid4().hex
 
     def work() -> dict:
         workspace = store.workspace_for(session_id)
@@ -338,8 +389,10 @@ async def act(
         )
         result = agent.run_turn(workspace, message, True, turn_id, user.token(), False, opening)
         # The action id is stored with the page: it is what lets a later "show me this screen again"
-        # be a database read rather than a re-run of the turn that produced it.
-        store.save_page(session_id, result.page, action)
+        # be a database read rather than a re-run of the turn that produced it. The payload is stored
+        # too, so a later retry of *this* action (if it fails) can resend it -- see
+        # store.last_real_request.
+        store.save_page(session_id, result.page, action, body.payload)
         return result.page
 
     return await _start_turn(session_id, turn_id, user.id, work)
