@@ -30,6 +30,8 @@ from .admin import router as admin_router
 from .auth import ensure_auth_configured, router as auth_router
 from .db import init_db
 from .routes import router
+from .seed_templates import seed_templates
+from .templates import router as templates_router
 
 
 class _DropProgressPolls(logging.Filter):
@@ -69,6 +71,7 @@ app.add_middleware(
 app.include_router(auth_router)
 app.include_router(router)
 app.include_router(admin_router)
+app.include_router(templates_router)
 
 
 @app.on_event("startup")
@@ -80,6 +83,7 @@ async def _startup() -> None:
     rather than the only thing standing between the app and a missing table."""
     init_db()
     ensure_auth_configured()
+    seed_templates()
 
 _FRONTEND_DIST = Path(__file__).resolve().parent.parent.parent / "frontend" / "dist"
 

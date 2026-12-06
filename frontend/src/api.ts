@@ -5,10 +5,12 @@ import type {
   AdminUser,
   AskResponse,
   Me,
+  Page,
   PageResponse,
   ProgressResponse,
   SessionListResponse,
   ExerciseListResponse,
+  TemplateListResponse,
   TurnResult,
 } from "./types";
 
@@ -149,6 +151,37 @@ export function adminGetSession(sessionId: string): Promise<AdminSessionDetail> 
 /** Delete any learner's session, admin-side -- no ownership check, unlike deleteSession above. */
 export function adminDeleteSession(sessionId: string): Promise<{ ok: boolean }> {
   return fetch(`/api/admin/sessions/${sessionId}`, { method: "DELETE" }).then(asJson<{ ok: boolean }>);
+}
+
+/** The two reference roadmaps shown before sign-in. Public: no cookie, no 401. */
+export function listTemplates(): Promise<TemplateListResponse> {
+  return fetch("/api/templates").then(asJson<TemplateListResponse>);
+}
+
+/** A template's full roadmap -- every item, including the ones past the free count (only opening one
+ * of those is gated; seeing that it exists is not). Public. */
+export function getTemplateRoadmap(slug: string): Promise<Page> {
+  return fetch(`/api/templates/${encodeURIComponent(slug)}/roadmap`)
+    .then(asJson<{ page: Page }>)
+    .then((r) => r.page);
+}
+
+/** One of a template's free exercises, in full. Throws a 403 ApiError past the free count -- the
+ * backend's own gate, not just the frontend hiding the button. */
+export function getTemplateExercise(slug: string, exerciseId: string): Promise<Page> {
+  return fetch(`/api/templates/${encodeURIComponent(slug)}/exercises/${encodeURIComponent(exerciseId)}`)
+    .then(asJson<{ page: Page }>)
+    .then((r) => r.page);
+}
+
+/** "Continue with this roadmap": copies the whole template (every exercise, not just the free ones)
+ * into a real project tagged with a guest cookie the backend sets on this response -- claimed into
+ * the learner's own account the instant they sign in (see backend/app/auth.py's github_callback). No
+ * model call, so nothing here costs anything per visitor. */
+export function continueTemplate(slug: string): Promise<{ session_id: string }> {
+  return fetch(`/api/templates/${encodeURIComponent(slug)}/continue`, { method: "POST" }).then(
+    asJson<{ session_id: string }>,
+  );
 }
 
 export function askQuestion(

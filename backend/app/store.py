@@ -140,6 +140,88 @@ def sessions_with_roadmap(session_ids: list[str]) -> set[str]:
     return {r[0] for r in rows}
 
 
+def clone_template_for_guest(template_session_id: str, guest_hash: str, owner_user_id: int) -> str:
+    """Copy a reference-roadmap template's full roadmap and every exercise -- and its on-disk
+    workspace -- into a brand-new project tagged with this guest's hash, so a visitor who clicks
+    "Continue with this roadmap" before signing in gets a real, independent project immediately: no
+    model call, since the content already exists (see app/templates.py).
+
+    Idempotent per (guest, template): a second call with the same guest_hash for the same template
+    reuses the copy already made (matched by objective, which is copied verbatim from the template and
+    distinct between the two templates) rather than creating another -- so clicking "Continue" twice
+    before sign-in does not pile up duplicate projects. `owner_user_id` is the system account that
+    holds a guest copy until auth.py's github_callback claims it (store.claim_guest_sessions); passed in
+    rather than looked up here so this module stays independent of auth.py."""
+    template_row = get_session(template_session_id)
+    if template_row is None:
+        raise ValueError(f"No such template session: {template_session_id!r}")
+
+    with db.session_scope() as s:
+        existing = (
+            s.query(db.LearnSession)
+            .filter(
+                db.LearnSession.guest_token_hash == guest_hash,
+                db.LearnSession.objective == template_row.objective,
+            )
+            .order_by(db.LearnSession.created_at.desc())
+            .first()
+        )
+        if existing is not None:
+            return existing.id
+
+    new_id = new_session_id()
+    with db.session_scope() as s:
+        s.add(
+            db.LearnSession(
+                id=new_id,
+                user_id=owner_user_id,
+                objective=template_row.objective,
+                title=template_row.title,
+                guest_token_hash=guest_hash,
+            )
+        )
+        s.commit()
+
+    # Copy every page (roadmap + exercises) as fresh rows under the new session id, in the template's
+    # own order -- a read then a normal save_pages, not a raw row copy, so seq is allocated the usual
+    # way and this has to know nothing about the Page shape beyond what save_pages already takes.
+    with db.session_scope() as s:
+        template_pages = (
+            s.query(db.Page)
+            .filter(db.Page.session_id == template_session_id)
+            .order_by(db.Page.seq)
+            .all()
+        )
+        pages = [p.payload for p in template_pages]
+        actions = [p.action for p in template_pages]
+    if pages:
+        save_pages(new_id, pages, actions)
+
+    # The workspace (the cloned repository and files on disk): needed so the copy can still be
+    # downloaded, and so the agent has something to resume from if an action past the free exercises
+    # is triggered once the learner has signed in.
+    template_workspace = workspace_for_check(template_session_id)
+    if template_workspace.is_dir():
+        shutil.copytree(template_workspace, workspace_for(new_id), dirs_exist_ok=True)
+
+    return new_id
+
+
+def claim_guest_sessions(guest_hash: str, user_id: int) -> list[str]:
+    """Reassign every not-yet-claimed guest project tagged with this hash to the now-authenticated
+    user, and return their ids. Called once, right after sign-in (see auth.py's github_callback) --
+    this is the whole point of the guest cookie: a "Continue with this roadmap" copy made before
+    sign-in shows up in the new account's own project list immediately, with nothing regenerated."""
+    with db.session_scope() as s:
+        rows = s.query(db.LearnSession).filter(db.LearnSession.guest_token_hash == guest_hash).all()
+        ids = [r.id for r in rows]
+        for row in rows:
+            row.user_id = user_id
+            row.guest_token_hash = None
+        s.commit()
+        return ids
+
+
 def delete_session(session_id: str) -> bool:
     """Forget a session: its pages, its row, and the workspace folder with the clones in it.
 

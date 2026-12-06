@@ -38,9 +38,23 @@ COOKIE_NAME = "learncode_session"
 STATE_COOKIE_NAME = "learncode_oauth_state"
 SESSION_DAYS = 30
 
+# An anonymous visitor's identity, set by app/templates.py the moment they click "Continue with this
+# roadmap" (never just for browsing) -- long-lived like the real session cookie, not httpOnly-only by
+# necessity but set the same way, since it must survive the full round trip to GitHub and back. Named
+# here, not in templates.py, so github_callback can read it without that module importing this one
+# back (templates.py already imports auth.py, for system_user_id and hash_session_id).
+GUEST_COOKIE_NAME = "learncode_guest"
+GUEST_COOKIE_DAYS = 7
+
 # The fixed identity used when auth is switched off, so a local run has a stable owner for its
 # sessions. Never a real GitHub id, so it cannot collide with a signed-in learner's account.
 _LOCAL_GITHUB_ID = -1
+
+# The fixed identity that owns the two reference-roadmap templates (see app/templates.py) and, in
+# between "Continue with this roadmap" and sign-in, a visitor's not-yet-claimed copy of one. Never a
+# real GitHub id, and distinct from _LOCAL_GITHUB_ID so the two sentinels can never collide with each
+# other either.
+_SYSTEM_GITHUB_ID = -2
 
 
 def _env(name: str) -> str:
@@ -144,6 +158,20 @@ def _local_user() -> db.User:
             s.add(row)
             s.commit()
         return row
+
+
+def system_user_id() -> int:
+    """The id of the fixed account that owns the reference-roadmap templates and any not-yet-claimed
+    guest copy of one (see app/templates.py), created on first sighting. Never signed in to and never
+    shown anywhere a learner's own account would be, so there is no `User` wrapper for it -- callers
+    only ever need the row's id, as a foreign key."""
+    with db.session_scope() as s:
+        row = s.scalar(select(db.User).where(db.User.github_id == _SYSTEM_GITHUB_ID))
+        if row is None:
+            row = db.User(github_id=_SYSTEM_GITHUB_ID, login="learncode-system", name="LearnCode")
+            s.add(row)
+            s.commit()
+        return row.id
 
 
 def current_user(request: Request) -> User:
@@ -296,13 +324,33 @@ async def github_callback(request: Request, code: str = "", state: str = "") -> 
         )
         s.commit()
 
-    response = RedirectResponse("/", status_code=302)
+    # A guest copy made by "Continue with this roadmap" before this sign-in (see app/templates.py):
+    # claim it into the account that just signed in, so it shows up in their own project list with
+    # nothing regenerated. Local import: store.py must not import auth.py back (auth.system_user_id is
+    # what templates.py calls to create the guest copy in the first place).
+    from . import store
+
+    landing = "/"
+    guest_raw = request.cookies.get(GUEST_COOKIE_NAME)
+    if guest_raw:
+        claimed = store.claim_guest_sessions(hash_session_id(guest_raw), user_id)
+        if len(claimed) == 1:
+            # Land them straight back on the roadmap they asked to continue, not the project list --
+            # claiming more than one guest project at once has no single "the" roadmap to land on, so
+            # that case (two "Continue" clicks before ever signing in) falls back to the list below.
+            landing = f"/projects/{claimed[0]}/roadmap"
+
+    response = RedirectResponse(landing, status_code=302)
     response.set_cookie(
         COOKIE_NAME, raw, max_age=SESSION_DAYS * 24 * 3600, httponly=True, samesite="lax",
         secure=_secure_cookies(),
     )
-    # The state cookie has done its job; leaving it would let a stale value sit in the browser.
+    # The state cookie and the guest cookie have both done their job: the state cookie proved this
+    # callback started here, and the guest cookie (if any) has already been read above -- there is
+    # nothing left to claim, and leaving either would let a stale value sit in the browser.
     response.delete_cookie(STATE_COOKIE_NAME)
+    if guest_raw:
+        response.delete_cookie(GUEST_COOKIE_NAME)
     return response
 
 

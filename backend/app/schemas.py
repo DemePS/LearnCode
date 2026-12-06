@@ -109,6 +109,34 @@ class ExerciseListResponse(BaseModel):
     exercises: list[ExerciseSummary] = []
 
 
+class TemplateSummary(BaseModel):
+    """One of the two reference roadmaps shown to a visitor before they sign in (see
+    app/templates.py) -- enough to render the tab that picks it, not its content."""
+
+    slug: str
+    objective: str
+    title: str | None = None
+    level: str
+
+
+class TemplateListResponse(BaseModel):
+    templates: list[TemplateSummary] = []
+
+
+class TemplatePageResponse(BaseModel):
+    """A template's roadmap or one of its free exercises -- the page dict alone, unlike PageResponse:
+    there is no session_id a signed-out visitor owns yet for this to belong to."""
+
+    page: dict[str, Any]
+
+
+class ContinueTemplateResponse(BaseModel):
+    """Answers "Continue with this roadmap": the id of the guest-owned project copy, which becomes
+    the visitor's own project the moment they sign in (see auth.py's github_callback)."""
+
+    session_id: str
+
+
 class AskRequest(BaseModel):
     question: str
     context: dict[str, Any] = {}

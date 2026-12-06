@@ -2,10 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import {
   ApiError,
   GITHUB_LOGIN_URL,
+  continueTemplate,
   getExercise,
   getMe,
   getRoadmap,
   getSession,
+  getTemplateExercise,
+  getTemplateRoadmap,
+  listTemplates,
   logout,
   sendAction,
   startSession,
@@ -17,19 +21,25 @@ import { PageRenderer } from "./components/PageRenderer";
 import { EMPTY_INDEX, indexRoadmap, type ExerciseIndex } from "./components/actionLabel";
 import { ProjectList } from "./components/ProjectList";
 import { Md } from "./components/Md";
-import { DEMO_FREE_EXERCISES, DEMO_ROADMAPS, previewText } from "./exampleRoadmaps";
+import { previewText } from "./previewText";
 import { navigate, routeForPath, type Route } from "./routes";
-import { isPending, type Me, type Page } from "./types";
+import { isPending, type Me, type Page, type RoadmapBlock, type TemplateSummary } from "./types";
 
-const PENDING_OBJECTIVE_KEY = "learncode_pending_objective";
+/** How many of a template's exercises a signed-out visitor may open in full -- mirrors the backend's
+ * own gate (app/templates.py's FREE_EXERCISES). This is only what the UI shows as locked; the actual
+ * gate is server-side, so getting this wrong here would be a confusing UI, never a real bypass. */
+const TEMPLATE_FREE_EXERCISES = 3;
 
-/** Carries a demo roadmap's objective across the GitHub OAuth redirect (a full navigation, so no
- * component state survives it), so "Commencer cette roadmap" hands the real app a pre-filled
- * objective instead of landing on a blank form right after sign-in asks for the same sentence
- * again. null for the plain "start fresh" button. */
-function startSignIn(objective: string | null) {
-  if (objective) localStorage.setItem(PENDING_OBJECTIVE_KEY, objective);
-  else localStorage.removeItem(PENDING_OBJECTIVE_KEY);
+/** All of an exercise page's markdown blocks, joined -- what the pre-sign-in preview reads (no
+ * actions block: there is nothing to submit before signing in, so it is never rendered here). */
+function markdownOf(page: Page): string {
+  return page.blocks
+    .filter((b): b is { type: "markdown"; content: string } => b.type === "markdown")
+    .map((b) => b.content)
+    .join("\n\n");
+}
+
+function goToSignIn() {
   window.location.href = GITHUB_LOGIN_URL;
 }
 
@@ -120,23 +130,29 @@ function App() {
   // the landing page itself. Not persisted: it's a free look, not state worth remembering between
   // visits.
   const [showExamples, setShowExamples] = useState(false);
-  // Which of DEMO_ROADMAPS the examples screen is showing, and where in it. demoItemIndex is the
-  // open exercise (null = the roadmap list itself); demoLocked is shown instead of an exercise at or
-  // past DEMO_FREE_EXERCISES.
-  const [exampleRoadmapIndex, setExampleRoadmapIndex] = useState(0);
-  const [demoItemIndex, setDemoItemIndex] = useState<number | null>(null);
-  const [demoLocked, setDemoLocked] = useState(false);
+  // The two reference templates (see backend/app/templates.py), fetched once the examples screen is
+  // first shown -- null means "not fetched yet", [] means "fetched, server has none ready".
+  const [exampleTemplates, setExampleTemplates] = useState<TemplateSummary[] | null>(null);
+  const [exampleTemplateIndex, setExampleTemplateIndex] = useState(0);
+  const [exampleRoadmapPage, setExampleRoadmapPage] = useState<Page | null>(null);
+  // Full exercise pages read so far for the selected template, keyed by open_action -- the first
+  // TEMPLATE_FREE_EXERCISES are prefetched alongside the roadmap (for the hover preview and an
+  // instant open), and a later one opened past that is 403 anyway, so it's never added here.
+  const [exampleExercises, setExampleExercises] = useState<Record<string, Page>>({});
+  // The open exercise (null = the roadmap list itself); exampleLocked is shown instead of an
+  // exercise at or past TEMPLATE_FREE_EXERCISES.
+  const [exampleOpenAction, setExampleOpenAction] = useState<string | null>(null);
+  const [exampleLocked, setExampleLocked] = useState(false);
+  const [exampleLoading, setExampleLoading] = useState(false);
+  const [exampleError, setExampleError] = useState<string | null>(null);
+  // "Continue with this roadmap" is a real POST (see continueTemplate), not a plain navigation, so
+  // it needs its own busy flag to disable the button while it's in flight.
+  const [continuing, setContinuing] = useState(false);
   const [sessionId, setSessionId] = useState<string | null>(() =>
     localStorage.getItem(SESSION_STORAGE_KEY),
   );
   const [page, setPage] = useState<Page | null>(null);
-  // Prefilled from "Commencer cette roadmap" (see startSignIn) when the GitHub redirect lands back
-  // here right after -- consumed once so a later, unrelated project doesn't inherit it.
-  const [objective, setObjective] = useState(() => {
-    const pending = localStorage.getItem(PENDING_OBJECTIVE_KEY);
-    if (pending) localStorage.removeItem(PENDING_OBJECTIVE_KEY);
-    return pending ?? "";
-  });
+  const [objective, setObjective] = useState("");
   const [running, setRunning] = useState(false);
   const busy = running;
   const [error, setError] = useState<string | null>(null);
@@ -163,6 +179,109 @@ function App() {
   useEffect(() => {
     if (page) setExerciseIndex((previous) => indexRoadmap(page, previous));
   }, [page]);
+
+  // The template list, fetched once the examples screen is first opened -- not before, since a
+  // visitor who signs in straight away never needs it.
+  useEffect(() => {
+    if (!showExamples || exampleTemplates !== null) return;
+    let cancelled = false;
+    listTemplates()
+      .then((res) => {
+        if (!cancelled) setExampleTemplates(res.templates);
+      })
+      .catch((err) => {
+        if (!cancelled) setExampleError(messageFor(err));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [showExamples, exampleTemplates]);
+
+  // The selected template's roadmap, plus its first TEMPLATE_FREE_EXERCISES exercises in full (for
+  // the hover preview, and so opening one of them is instant) -- refetched whenever the tab changes.
+  useEffect(() => {
+    if (!exampleTemplates || exampleTemplates.length === 0) return;
+    const slug = exampleTemplates[exampleTemplateIndex]?.slug;
+    if (!slug) return;
+    let cancelled = false;
+    setExampleRoadmapPage(null);
+    setExampleExercises({});
+    setExampleOpenAction(null);
+    setExampleLocked(false);
+    setExampleError(null);
+    setExampleLoading(true);
+    getTemplateRoadmap(slug)
+      .then(async (roadmapPage) => {
+        if (cancelled) return;
+        setExampleRoadmapPage(roadmapPage);
+        const block = roadmapPage.blocks.find((b) => b.type === "roadmap") as
+          | RoadmapBlock
+          | undefined;
+        const free = (block?.items ?? []).slice(0, TEMPLATE_FREE_EXERCISES);
+        const pages = await Promise.all(
+          free.map((item) => getTemplateExercise(slug, item.open_action).catch(() => null)),
+        );
+        if (cancelled) return;
+        const byAction: Record<string, Page> = {};
+        free.forEach((item, i) => {
+          const fetched = pages[i];
+          if (fetched) byAction[item.open_action] = fetched;
+        });
+        setExampleExercises(byAction);
+      })
+      .catch((err) => {
+        if (!cancelled) setExampleError(messageFor(err));
+      })
+      .finally(() => {
+        if (!cancelled) setExampleLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [exampleTemplates, exampleTemplateIndex]);
+
+  /** Open one of the examples screen's own roadmap items: a free one opens straight from
+   * exampleExercises (prefetched), a locked one shows the sign-in gate instead of a page. */
+  async function openExampleItem(openAction: string, index: number) {
+    if (index >= TEMPLATE_FREE_EXERCISES) {
+      setExampleLocked(true);
+      return;
+    }
+    if (exampleExercises[openAction]) {
+      setExampleOpenAction(openAction);
+      return;
+    }
+    const slug = exampleTemplates?.[exampleTemplateIndex]?.slug;
+    if (!slug) return;
+    setExampleLoading(true);
+    try {
+      const exercisePage = await getTemplateExercise(slug, openAction);
+      setExampleExercises((previous) => ({ ...previous, [openAction]: exercisePage }));
+      setExampleOpenAction(openAction);
+    } catch (err) {
+      setExampleError(messageFor(err));
+    } finally {
+      setExampleLoading(false);
+    }
+  }
+
+  /** "Continue with this roadmap": save the whole template as a real (guest-cookie-tagged) project
+   * server-side -- no model call, just a row copy -- then send the browser into the real GitHub
+   * sign-in, which claims it into the account the moment that finishes (see auth.py's
+   * github_callback). A failure here still falls through to plain sign-in: better a blank project
+   * than a dead button. */
+  async function handleContinueTemplate() {
+    const slug = exampleTemplates?.[exampleTemplateIndex]?.slug;
+    if (!slug || continuing) return;
+    setContinuing(true);
+    try {
+      await continueTemplate(slug);
+    } catch {
+      // best effort -- sign in anyway, just without a pre-made project waiting.
+    } finally {
+      goToSignIn();
+    }
+  }
 
   // Who the browser is signed in as, before anything else: every other call needs the session cookie,
   // and asking for a project first would only bounce off a 401 we cannot distinguish from a failure.
@@ -435,7 +554,12 @@ function App() {
 
   if (!me) {
     if (showExamples) {
-      const demo = DEMO_ROADMAPS[exampleRoadmapIndex];
+      const templates = exampleTemplates ?? [];
+      const current = templates[exampleTemplateIndex];
+      const roadmapBlock = exampleRoadmapPage?.blocks.find((b) => b.type === "roadmap") as
+        | RoadmapBlock
+        | undefined;
+      const openExercise = exampleOpenAction ? exampleExercises[exampleOpenAction] : undefined;
       return (
         <div className="shell">
           <header className="topbar">
@@ -450,64 +574,73 @@ function App() {
             <h1>Try one for real, before you sign in</h1>
             <div className="intro-examples">
               <div className="intro-examples-label">
-                Two real roadmaps, open -- the first {DEMO_FREE_EXERCISES} exercises of each
+                Two real roadmaps, open -- the first {TEMPLATE_FREE_EXERCISES} exercises of each
                 included.
               </div>
-              <div className="intro-examples-tabs">
-                {DEMO_ROADMAPS.map((d, i) => (
-                  <button
-                    key={d.objective}
-                    type="button"
-                    className={`intro-examples-tab${i === exampleRoadmapIndex ? " active" : ""}`}
-                    onClick={() => {
-                      setExampleRoadmapIndex(i);
-                      setDemoItemIndex(null);
-                      setDemoLocked(false);
-                    }}
-                  >
-                    {d.objective}
-                  </button>
-                ))}
-              </div>
-              {demoLocked ? (
+              {templates.length > 0 && (
+                <div className="intro-examples-tabs">
+                  {templates.map((t, i) => (
+                    <button
+                      key={t.slug}
+                      type="button"
+                      className={`intro-examples-tab${i === exampleTemplateIndex ? " active" : ""}`}
+                      onClick={() => {
+                        setExampleTemplateIndex(i);
+                        setExampleOpenAction(null);
+                        setExampleLocked(false);
+                      }}
+                    >
+                      {t.title ?? t.objective}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {exampleError && <p className="error">{exampleError}</p>}
+              {exampleLoading && !exampleRoadmapPage ? (
+                <p className="roadmap-hint">Loading…</p>
+              ) : exampleLocked ? (
                 <div className="intro-examples-locked">
                   <p>
-                    That's the first {DEMO_FREE_EXERCISES} exercises -- sign in with GitHub to keep
-                    going on a real project of your own.
+                    That's the first {TEMPLATE_FREE_EXERCISES} exercises -- sign in with GitHub to
+                    keep going on a real project of your own.
                   </p>
                   <button
                     type="button"
                     className="btn btn-primary"
-                    onClick={() => startSignIn(demo.objective)}
+                    onClick={handleContinueTemplate}
+                    disabled={continuing}
                   >
-                    Sign in with GitHub
+                    {continuing ? "Saving…" : "Sign in with GitHub"}
                   </button>
-                  <button type="button" className="btn btn-link" onClick={() => setDemoLocked(false)}>
+                  <button type="button" className="btn btn-link" onClick={() => setExampleLocked(false)}>
                     Back to roadmap
                   </button>
                 </div>
-              ) : demoItemIndex !== null ? (
+              ) : openExercise ? (
                 <div className="intro-examples-exercise">
-                  <div className="intro-examples-exercise-title">
-                    {demo.items[demoItemIndex].title}
-                  </div>
-                  <Md>{demo.items[demoItemIndex].body ?? ""}</Md>
-                  <button type="button" className="btn btn-secondary" onClick={() => setDemoItemIndex(null)}>
+                  <div className="intro-examples-exercise-title">{openExercise.title}</div>
+                  <Md>{markdownOf(openExercise)}</Md>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => setExampleOpenAction(null)}
+                  >
                     Back to roadmap
                   </button>
                 </div>
-              ) : (
+              ) : current && roadmapBlock ? (
                 <>
-                  <div className="intro-examples-level">{demo.level}</div>
+                  <div className="intro-examples-level">{current.level}</div>
                   <p className="roadmap-hint">Click a step to open it.</p>
                   <ol className="block block-roadmap">
-                    {demo.items.map((item, i) => {
-                      const locked = i >= DEMO_FREE_EXERCISES;
+                    {roadmapBlock.items.map((item, i) => {
+                      const locked = i >= TEMPLATE_FREE_EXERCISES;
+                      const preview = exampleExercises[item.open_action];
                       return (
                         <li
-                          key={item.title}
+                          key={item.id}
                           className={`roadmap-item clickable${locked ? " locked" : ""}`}
-                          onClick={() => (locked ? setDemoLocked(true) : setDemoItemIndex(i))}
+                          onClick={() => openExampleItem(item.open_action, i)}
                           role="button"
                           tabIndex={0}
                         >
@@ -516,27 +649,30 @@ function App() {
                             {locked && <span className="roadmap-lock" aria-hidden="true"> 🔒</span>}
                           </span>
                           <span className="roadmap-summary">{item.summary}</span>
-                          {!locked && item.body && (
-                            <span className="roadmap-item-preview">{previewText(item.body)}</span>
+                          {!locked && preview && (
+                            <span className="roadmap-item-preview">
+                              {previewText(markdownOf(preview))}
+                            </span>
                           )}
                         </li>
                       );
                     })}
                   </ol>
                 </>
-              )}
+              ) : null}
             </div>
-            {!demoLocked && (
+            {!exampleLocked && !openExercise && current && (
               <div className="intro-cta-row">
                 <button
                   type="button"
                   className="btn btn-secondary"
-                  onClick={() => startSignIn(demo.objective)}
+                  onClick={handleContinueTemplate}
+                  disabled={continuing}
                 >
-                  Continue with this roadmap
+                  {continuing ? "Saving…" : "Continue with this roadmap"}
                 </button>
                 {/* A full navigation, not a fetch: the browser must follow the OAuth redirect. */}
-                <button type="button" className="btn btn-primary" onClick={() => startSignIn(null)}>
+                <button type="button" className="btn btn-primary" onClick={goToSignIn}>
                   Generate a new roadmap
                 </button>
               </div>

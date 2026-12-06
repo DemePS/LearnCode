@@ -184,6 +184,47 @@ def test_logout_removes_the_server_side_session(app_module, github):
         assert client.get("/api/auth/me").status_code == 401
 
 
+def test_signing_in_claims_a_guest_session(app_module, github, user_factory):
+    """"Continue with this roadmap" (see app/templates.py) parks a copy under the system account,
+    tagged with a guest cookie, before the learner has signed in at all. Signing in must pick that
+    copy up: reassign it to the real account and land them straight on its roadmap, not the project
+    list -- exactly one guest project was ever tagged with this cookie, so there is one obvious place
+    to land."""
+    from app import store
+
+    system_user_id = user_factory("learncode-system", -2)
+    session_id = store.new_session_id()
+    store.create_session(session_id, system_user_id, "Build an AI agent with Python")
+    guest_raw = "guest-raw-token-for-test"
+    with db.session_scope() as s:
+        row = s.get(db.LearnSession, session_id)
+        row.guest_token_hash = auth.hash_session_id(guest_raw)
+        s.commit()
+
+    with TestClient(app_module.app) as client:
+        # domain must match what the response's own delete_cookie will target, or httpx's cookie jar
+        # treats them as two unrelated cookies and the stale one survives the "delete".
+        client.cookies.set(auth.GUEST_COOKIE_NAME, guest_raw, domain="testserver.local")
+        response = sign_in(client, github)
+
+        assert response.status_code == 302
+        assert response.headers["location"] == f"/projects/{session_id}/roadmap"
+        # The guest cookie has done its job and must not linger in the browser once claimed.
+        assert client.cookies.get(auth.GUEST_COOKIE_NAME) is None
+
+    with db.session_scope() as s:
+        row = s.get(db.LearnSession, session_id)
+        assert row.guest_token_hash is None
+        assert row.user_id != system_user_id
+
+
+def test_signing_in_with_no_guest_cookie_lands_on_the_root(app_module, github):
+    """The common case: nothing to claim, so sign-in redirects exactly as it always has."""
+    with TestClient(app_module.app) as client:
+        response = sign_in(client, github)
+    assert response.headers["location"] == "/"
+
+
 def test_an_expired_session_is_401_and_is_cleaned_up(app_module, github):
     with TestClient(app_module.app) as client:
         sign_in(client, github)
@@ -226,13 +267,16 @@ def test_github_rejection_is_a_400(app_module, github):
 
 
 def test_a_profile_without_an_id_is_refused(app_module, github):
-    """A token that cannot be tied to a GitHub account must not create a user row."""
+    """A token that cannot be tied to a GitHub account must not create a user row.
+
+    Excludes the system account: it is seeded at startup regardless of this sign-in attempt (see
+    app/seed_templates.py), so it is already there before `sign_in` runs, not something this created."""
     github.answers["user"] = httpx.Response(200, json={"login": "alice"})
     with TestClient(app_module.app) as client:
         response = sign_in(client, github)
     assert response.status_code == 400
     with db.session_scope() as s:
-        assert s.query(db.User).count() == 0
+        assert s.query(db.User).filter(db.User.github_id != auth._SYSTEM_GITHUB_ID).count() == 0
 
 
 def test_auth_off_serves_one_local_user_and_warns(monkeypatch, database, data_dir):

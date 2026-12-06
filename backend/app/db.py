@@ -94,6 +94,13 @@ class LearnSession(Base):
     # The roadmap turn's own short title for this project (see store.set_title), null until that turn
     # completes -- the row exists from /start, before the roadmap has ever run.
     title: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    # SHA-256 of an anonymous visitor's guest cookie (see app/templates.py), same hashing idea as
+    # AuthSession.id_hash and for the same reason -- a dump of this table must not be replayable as
+    # the guest who can claim the project. Set only on a project created by "Continue with this
+    # roadmap" before sign-in, under the system account (see store.SYSTEM_GITHUB_ID); cleared the
+    # moment it is claimed into a real account on sign-in (see auth.py's github_callback), at which
+    # point user_id already points at the real owner and this column goes back to null for good.
+    guest_token_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))
 
@@ -207,7 +214,11 @@ def _ensure_columns() -> None:
 
     Adds `pages.request_payload` the same way, nullable so existing rows (and the roadmap turn, which
     has none) read back as None -- store.last_real_request skips rows where it is missing rather than
-    treating that as an empty payload that's actually meaningful."""
+    treating that as an empty payload that's actually meaningful.
+
+    Adds `learn_sessions.guest_token_hash` the same way: nullable, so every existing row (owned by a
+    real signed-in learner already) reads back as None, which is exactly "not a guest-created, unclaimed
+    project" -- the only state those rows could ever have been in anyway."""
     inspector = inspect(_engine)
     if "learn_sessions" in inspector.get_table_names():
         existing = {c["name"] for c in inspector.get_columns("learn_sessions")}
@@ -217,6 +228,8 @@ def _ensure_columns() -> None:
                     conn.exec_driver_sql(f"ALTER TABLE learn_sessions DROP COLUMN {column}")
             if "title" not in existing:
                 conn.exec_driver_sql("ALTER TABLE learn_sessions ADD COLUMN title VARCHAR(300)")
+            if "guest_token_hash" not in existing:
+                conn.exec_driver_sql("ALTER TABLE learn_sessions ADD COLUMN guest_token_hash VARCHAR(64)")
     if "pages" in inspector.get_table_names():
         existing_page_cols = {c["name"] for c in inspector.get_columns("pages")}
         if "request_payload" not in existing_page_cols:
