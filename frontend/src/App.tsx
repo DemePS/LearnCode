@@ -628,9 +628,14 @@ function App() {
                     Back to roadmap
                   </button>
                 </div>
-              ) : current && roadmapBlock ? (
+              ) : current && roadmapBlock && exampleRoadmapPage ? (
                 <>
                   <div className="intro-examples-level">{current.level}</div>
+                  <h2>{exampleRoadmapPage.title}</h2>
+                  {exampleRoadmapPage.subtitle && (
+                    <p className="page-subtitle">{exampleRoadmapPage.subtitle}</p>
+                  )}
+                  <Md>{markdownOf(exampleRoadmapPage)}</Md>
                   <p className="roadmap-hint">Click a step to open it.</p>
                   <ol className="block block-roadmap">
                     {roadmapBlock.items.map((item, i) => {
