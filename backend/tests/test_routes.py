@@ -16,7 +16,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
-from app import agent, routes, store
+from app import agent, db, routes, store
 
 
 @pytest.fixture()
@@ -416,6 +416,36 @@ def test_session_list_is_newest_first(client, as_user):
     # Both sessions' roadmap turns ran (the mock agent always answers the same roadmap), so both
     # picked up its title -- proving /start's own roadmap turn is what sets it, not just store.py.
     assert listing[0]["title"] == listing[1]["title"] == "Build a tiny URL shortener"
+    assert listing[0]["has_roadmap"] and listing[1]["has_roadmap"]
+
+
+def test_has_roadmap_stays_true_even_if_title_is_null(client, as_user, monkeypatch):
+    """A session created before the `title` column existed (db._ensure_columns's migration never
+    backfills it -- see store.sessions_with_roadmap) has a real, saved roadmap and title=None forever.
+    The project list must still read it as done, not as still generating, which is exactly the bug a
+    project with a title that happened to be null (new, mid-turn) and one that is null forever
+    (old, finished) looking identical caused."""
+    as_user()
+    sid = client.post("/api/learn/start", json={"objective": "legacy", "history": []}).json()["session_id"]
+    with db.session_scope() as s:
+        s.get(db.LearnSession, sid).title = None
+        s.commit()
+
+    listing = client.get("/api/learn").json()["sessions"]
+    assert listing[0]["title"] is None
+    assert listing[0]["has_roadmap"] is True
+
+    # A session with no page at all yet (the row /start creates before any turn has run) is the one
+    # case has_roadmap must actually be false for.
+    fresh_sid = store.new_session_id()
+    with db.session_scope() as s:
+        row = db.LearnSession(id=fresh_sid, user_id=s.get(db.LearnSession, sid).user_id, objective="new")
+        s.add(row)
+        s.commit()
+
+    listing = client.get("/api/learn").json()["sessions"]
+    fresh = next(s for s in listing if s["id"] == fresh_sid)
+    assert fresh["has_roadmap"] is False
 
 
 def test_another_user_cannot_read_act_or_ask(client, as_user):

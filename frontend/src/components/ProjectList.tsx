@@ -83,10 +83,10 @@ export function ProjectList({
       )}
       <ul className="project-list">
         {(sessions ?? []).map((s) => {
-          // title is null until the roadmap turn completes (see SessionSummary): the row exists --
-          // the objective is already known -- but there is no page yet to open, so the generating
-          // project reads as busy rather than as a dead link.
-          const generating = s.title === null;
+          // Not `s.title === null`: that's also true forever for a session that predates the title
+          // column (see SessionSummary.has_roadmap), which would otherwise read as generating forever
+          // even though it is long done. has_roadmap is the real signal.
+          const generating = !s.has_roadmap;
           return (
             <li key={s.id} className="project-row">
               <button

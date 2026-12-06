@@ -197,9 +197,11 @@ async def list_sessions(user: User = Depends(current_user)) -> SessionListRespon
     """The learner's own sessions, newest first -- what the frontend uses to resume after a reload
     (localStorage can be cleared, or hold an id belonging to a session that no longer exists)."""
     rows = await run_in_threadpool(store.sessions_for, user.id)
+    with_roadmap = await run_in_threadpool(store.sessions_with_roadmap, [r.id for r in rows])
     return SessionListResponse(
         sessions=[
-            SessionSummary(id=r.id, objective=r.objective, title=r.title, updated_at=r.updated_at)
+            SessionSummary(id=r.id, objective=r.objective, title=r.title,
+                            has_roadmap=r.id in with_roadmap, updated_at=r.updated_at)
             for r in rows
         ]
     )

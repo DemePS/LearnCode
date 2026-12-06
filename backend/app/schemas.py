@@ -85,6 +85,10 @@ class SessionSummary(BaseModel):
     # has completed (a session can exist with no roadmap yet -- the very first request creates the row
     # before the turn ever runs), so the frontend falls back to `objective` until then.
     title: str | None = None
+    # Whether a roadmap page has actually been saved for this session -- see
+    # store.sessions_with_roadmap for why this, and not "title is set", is what tells a project still
+    # being designed apart from one that is simply done and has no title on record.
+    has_roadmap: bool = False
     updated_at: datetime
 
 

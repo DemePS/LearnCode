@@ -118,6 +118,28 @@ def sessions_for(user_id: int) -> list[db.LearnSession]:
         )
 
 
+def sessions_with_roadmap(session_ids: list[str]) -> set[str]:
+    """Which of these sessions already have a roadmap page saved -- i.e. are actually done designing,
+    not just "has a title".
+
+    `title` looked like the obvious signal (null until the roadmap turn completes -- see
+    SessionSummary.title) until a session that predates the `title` column itself (added by the
+    migration in db._ensure_columns, never backfilled) turned out to have the exact same null title as
+    one still mid-turn: an already-finished project with no title on record read, to the project list,
+    as still generating, forever. Whether a roadmap page exists is unaffected by that migration and
+    cannot go stale the same way, so it is what store.sessions_for's caller should ask instead."""
+    if not session_ids:
+        return set()
+    with db.session_scope() as s:
+        rows = (
+            s.query(db.Page.session_id)
+            .filter(db.Page.session_id.in_(session_ids), db.Page.kind == "roadmap")
+            .distinct()
+            .all()
+        )
+    return {r[0] for r in rows}
+
+
 def delete_session(session_id: str) -> bool:
     """Forget a session: its pages, its row, and the workspace folder with the clones in it.
 

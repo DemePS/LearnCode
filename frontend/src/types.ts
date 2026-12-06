@@ -175,8 +175,13 @@ export interface SessionSummary {
   id: string;
   objective: string;
   /** The roadmap's own short title for this project, shown instead of the raw objective where there
-   * is one. Null until the roadmap turn has completed. */
+   * is one. Null until the roadmap turn has completed -- but also null forever for a session that
+   * predates this field (see has_roadmap: that one is done, just has no title on record), so this
+   * alone does not say whether the project is still being designed. */
   title: string | null;
+  /** Whether a roadmap page actually exists for this project yet -- the real "still generating"
+   * signal (see backend SessionSummary.has_roadmap for why title can't be used for this). */
+  has_roadmap: boolean;
   updated_at: string;
 }
 
