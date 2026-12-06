@@ -853,17 +853,24 @@ def _is_billing_error(text: str) -> bool:
 def _billing_error_page(detail: str) -> dict:
     """The page for a turn that failed because the account powering the AI ran out of credit.
 
-    No "Try again" here, unlike _error_page: retrying sends the identical request and fails the
-    identical way until someone tops up that account, which is nothing a learner can do from inside a
-    lesson -- a button that promises to fix it is worse than none."""
+    Still offers "Try again", unlike the first version of this page: pulling the button stopped the
+    turn from being retried *right now*, true, but it also meant there was no way back once someone
+    actually topped up the account later -- the only other route back to a working page would have
+    been starting an entirely new project. The button is the same "retry" action _error_page always
+    offers; what this page changes is the copy, so it reads as "this will work once the account is
+    topped up" rather than inviting the same immediate mashing a transient failure would -- and it
+    skips _error_page's own "could not be read as a page" line, which isn't what happened here."""
     return {
         "_error": True,
         "title": "The AI service is out of credit",
-        "blocks": [{"type": "markdown", "content":
-            "The account that powers the AI has run out of credit, so this request couldn't go "
-            "through. This isn't something you can fix from here -- it needs the account topped up by "
-            "whoever runs this deployment. Nothing was lost; come back once that's done.\n\n"
-            f"```\n{detail}\n```"}],
+        "blocks": [
+            {"type": "markdown", "content":
+                "The account that powers the AI has run out of credit, so this request couldn't go "
+                "through. This isn't something you can fix from here -- it needs the account topped up "
+                "by whoever runs this deployment. Nothing was lost; press Try again once that's "
+                f"done.\n\n```\n{detail}\n```"},
+            {"type": "actions", "items": [{"action": "retry", "label": "Try again", "style": "primary"}]},
+        ],
     }
 
 

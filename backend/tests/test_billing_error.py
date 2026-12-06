@@ -72,7 +72,11 @@ def _no_credit_response() -> httpx.Response:
     return httpx.Response(400, headers={"content-type": "application/json"}, content=json.dumps(body))
 
 
-def test_no_credit_gets_its_own_page_with_no_retry_button(store, claude):
+def test_no_credit_gets_its_own_page_that_can_still_be_retried_later(store, claude):
+    """The turn must not be retried automatically (it's not transient, see
+    test_is_billing_error_matches_both_providers_wording), but the learner still needs a way back to a
+    working page once someone tops up the account -- pulling the button entirely would leave them with
+    no route back short of starting an unrelated new project."""
     calls: list[int] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -89,9 +93,8 @@ def test_no_credit_gets_its_own_page_with_no_retry_button(store, claude):
     assert result.page["title"] == "The AI service is out of credit"
     assert result.page["_error"] is True
     blocks = result.page["blocks"]
-    assert all(b.get("type") != "actions" for b in blocks), (
-        "no action here can fix a billing error, so none should be offered"
-    )
+    actions = next(b for b in blocks if b.get("type") == "actions")
+    assert actions["items"] == [{"action": "retry", "label": "Try again", "style": "primary"}]
     assert "top" in blocks[0]["content"].lower() or "credit" in blocks[0]["content"].lower()
 
 
