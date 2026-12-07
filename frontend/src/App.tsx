@@ -428,16 +428,21 @@ function App() {
   /** A second, independent way to notice a brand-new session's turn is done, alongside ActivityFeed's
    * progress-feed poll -- for when that feed's own signal is lost rather than just slow (the backend
    * process restarting mid-turn, or the in-memory progress entry getting pruned before a poll lands).
-   * A new session starts with zero pages, so GET /api/learn/{id} 404ing is not "not done yet" in the
-   * way it would be for an existing project's action -- it is "this exact session has never produced a
-   * page", which the first successful call disproves for good. Stops on its own once `pendingCompletion`
-   * is cleared, however that happens, so it never fires a `handleTurnFinished` the feed already did. */
+   *
+   * GET /api/learn/{id} succeeding is *not* by itself proof the turn is done: /start's own work()
+   * (routes.py) commits the roadmap turn's exercises in their own transaction before the roadmap page
+   * that actually finishes the turn, so a page can exist -- and this fetch can succeed -- while the
+   * turn is still running. The roadmap page is the one this is waiting for, and it is the one page
+   * that never carries `open_action` (every exercise does -- see types.ts's Page and db.py's
+   * classify_page), so that is what tells the two apart. Stops on its own once `pendingCompletion` is
+   * cleared, however that happens, so it never fires a `handleTurnFinished` the feed already did. */
   async function watchNewSession(id: string) {
     while (pendingCompletion.current) {
       await new Promise((resolve) => window.setTimeout(resolve, 4000));
       if (!pendingCompletion.current) return;
       try {
-        await getSession(id);
+        const res = await getSession(id);
+        if (res.page.open_action) continue;
         handleTurnFinished();
         return;
       } catch {
