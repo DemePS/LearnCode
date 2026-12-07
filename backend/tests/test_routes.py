@@ -242,6 +242,24 @@ def test_the_read_paths_are_private_and_404_on_nothing(client, as_user, monkeypa
     assert client.get(f"/api/learn/{sid}/exercises/ex1").status_code == 404
 
 
+def test_turn_status_is_true_only_for_the_turn_that_actually_saved_its_page(client, as_user, monkeypatch):
+    """GET /turns/{turn_id} is the database-backed completion fact App.tsx's watchNewSession polls
+    instead of guessing from a page's own content (see that function's docstring): true once /start's
+    own turn_id is the one under which a page was actually saved, false for a turn_id that never
+    saved anything (still running, or made up), and never answerable for someone else's session."""
+    as_user()
+    monkeypatch.setattr(agent, "_grounding_note", lambda ui: None)
+    sid = client.post(
+        "/api/learn/start", json={"objective": "learn FastAPI", "turn_id": "turn-1"}
+    ).json()["session_id"]
+
+    assert client.get(f"/api/learn/{sid}/turns/turn-1").json() == {"done": True}
+    assert client.get(f"/api/learn/{sid}/turns/never-started").json() == {"done": False}
+
+    as_user(login="bob", github_id=2)
+    assert client.get(f"/api/learn/{sid}/turns/turn-1").status_code == 404
+
+
 def test_download_zips_the_workspace_but_skips_git_and_is_private(client, as_user, monkeypatch):
     """The "run this locally" feature's file-transfer half: a learner gets back whatever is
     actually in their workspace, a cloned exercise repo's .git history excluded, and nobody else's."""

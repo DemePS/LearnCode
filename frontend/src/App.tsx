@@ -9,6 +9,7 @@ import {
   getSession,
   getTemplateExercise,
   getTemplateRoadmap,
+  getTurnStatus,
   listTemplates,
   logout,
   sendAction,
@@ -429,25 +430,28 @@ function App() {
    * progress-feed poll -- for when that feed's own signal is lost rather than just slow (the backend
    * process restarting mid-turn, or the in-memory progress entry getting pruned before a poll lands).
    *
-   * GET /api/learn/{id} succeeding is *not* by itself proof the turn is done: /start's own work()
-   * (routes.py) commits the roadmap turn's exercises in their own transaction before the roadmap page
-   * that actually finishes the turn, so a page can exist -- and this fetch can succeed -- while the
-   * turn is still running. The roadmap page is the one this is waiting for, and it is the one page
-   * that never carries `open_action` (every exercise does -- see types.ts's Page and db.py's
-   * classify_page), so that is what tells the two apart. Stops on its own once `pendingCompletion` is
-   * cleared, however that happens, so it never fires a `handleTurnFinished` the feed already did. */
-  async function watchNewSession(id: string) {
+   * Deliberately not "does GET /api/learn/{id} return a page" -- a page can exist (one of this same
+   * turn's own exercises, committed before the roadmap that actually finishes it -- see /start's
+   * work() in routes.py) while the turn is still running, and telling that apart from the real thing
+   * by guessing at the page's own shape (open_action, kind, ...) ties this to whatever the agent
+   * happens to write, which is exactly the kind of fragile signal this fallback exists to not be.
+   * getTurnStatus instead asks the database for a fact tied to *this turn's own id*, set once and
+   * only once by the same save that finishes it (see that endpoint's docstring) -- independent both
+   * of the in-memory progress feed and of the page's content. Stops on its own once
+   * `pendingCompletion` is cleared, however that happens, so it never fires a `handleTurnFinished` the
+   * feed already did. */
+  async function watchNewSession(id: string, turn: string) {
     while (pendingCompletion.current) {
       await new Promise((resolve) => window.setTimeout(resolve, 4000));
       if (!pendingCompletion.current) return;
       try {
-        const res = await getSession(id);
-        if (res.page.open_action) continue;
+        const { done } = await getTurnStatus(id, turn);
+        if (!done) continue;
         handleTurnFinished();
         return;
       } catch {
-        // Either a 404 (genuinely not done yet) or a transient network error -- both just mean
-        // "try again in a bit"; the progress feed is still the primary, faster signal.
+        // A transient network error -- try again in a bit; the progress feed is still the primary,
+        // faster signal.
       }
     }
   }
@@ -469,7 +473,7 @@ function App() {
         // Still running in the background -- ActivityFeed's own poll (already watching `turn`) is
         // what notices it finished; this only says what to do once it does.
         pendingCompletion.current = () => finishPendingTurn(res.session_id, true);
-        void watchNewSession(res.session_id);
+        void watchNewSession(res.session_id, turn);
         return;
       }
       applyPage(res.session_id, res.page, true);
