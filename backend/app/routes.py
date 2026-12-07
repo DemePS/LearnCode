@@ -288,22 +288,6 @@ async def get_exercise(
     return PageResponse(session_id=session_id, page=_public(page))
 
 
-@router.get("/{session_id}/turns/{turn_id}", response_model=None)
-async def turn_done(session_id: str, turn_id: str, user: User = Depends(current_user)) -> dict:
-    """Whether this exact turn has actually finished and persisted its page -- a database fact tied to
-    `turn_id`, not a guess from the page's own content (open_action, kind, ...).
-
-    /start's work() saves its roadmap page under action=turn_id (see /start), so store.page_for_action
-    matching on that turn_id is true once, and only once, that exact save has happened -- it can never
-    be confused by an earlier exercise page the same turn already saved under its own open_action,
-    which is what made the page's content the wrong thing to poll for (see App.tsx's watchNewSession).
-    Also independent of the in-memory progress feed surviving (see progress.py), which is the whole
-    point of polling this instead of only that feed."""
-    _own_session(session_id, user)
-    page = await run_in_threadpool(store.page_for_action, session_id, turn_id)
-    return {"done": page is not None}
-
-
 @router.post("/{session_id}/action", response_model=None)
 async def act(
     session_id: str, body: ActionRequest, user: User = Depends(current_user)

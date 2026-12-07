@@ -86,15 +86,6 @@ export function getSession(sessionId: string): Promise<PageResponse> {
   return fetch(`/api/learn/${sessionId}`).then(asPageResponse);
 }
 
-/** Whether this exact turn has finished and persisted its page -- a database fact tied to the turn
- * id, not a guess from whatever page happens to be the session's latest right now. See
- * App.tsx's watchNewSession for why that distinction matters. */
-export function getTurnStatus(sessionId: string, turnId: string): Promise<{ done: boolean }> {
-  return fetch(`/api/learn/${sessionId}/turns/${encodeURIComponent(turnId)}`).then(
-    asJson<{ done: boolean }>,
-  );
-}
-
 /** The stored roadmap, whatever screen the learner is on. A GET, so asking for a screen the agent
  * already produced can never reach the model. */
 export function getRoadmap(sessionId: string): Promise<PageResponse> {
