@@ -91,9 +91,18 @@ export function ActivityFeed({
     // page, so there is no stream to attach to, and a poll every 600ms on a local API costs nothing.
     const poll = window.setInterval(tick, POLL_MS);
     void tick();
+    // Backgrounded tabs get their setInterval throttled by the browser, sometimes down to once a
+    // minute or less -- harmless for a 20-second turn, but a turn that runs long enough (a big
+    // roadmap, dozens of exercises) can sit well past "done" before a throttled tick ever notices.
+    // Re-checking the moment the tab is looked at again closes that gap without waiting on the timer.
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void tick();
+    };
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       cancelled = true;
       window.clearInterval(poll);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, [turnId, active, source]);
 
