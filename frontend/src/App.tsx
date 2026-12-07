@@ -417,11 +417,34 @@ function App() {
 
   /** Wired to both ActivityFeed instances' onDone: takes whatever handleStart/handleAction left in
    * `pendingCompletion` and runs it, exactly once. A no-op when the turn that just finished never
-   * went through the pending branch in the first place (the far more common case). */
+   * went through the pending branch in the first place (the far more common case), and also the
+   * second of two calls when watchNewSession's own fallback below races it. */
   function handleTurnFinished() {
     const complete = pendingCompletion.current;
     pendingCompletion.current = null;
     complete?.();
+  }
+
+  /** A second, independent way to notice a brand-new session's turn is done, alongside ActivityFeed's
+   * progress-feed poll -- for when that feed's own signal is lost rather than just slow (the backend
+   * process restarting mid-turn, or the in-memory progress entry getting pruned before a poll lands).
+   * A new session starts with zero pages, so GET /api/learn/{id} 404ing is not "not done yet" in the
+   * way it would be for an existing project's action -- it is "this exact session has never produced a
+   * page", which the first successful call disproves for good. Stops on its own once `pendingCompletion`
+   * is cleared, however that happens, so it never fires a `handleTurnFinished` the feed already did. */
+  async function watchNewSession(id: string) {
+    while (pendingCompletion.current) {
+      await new Promise((resolve) => window.setTimeout(resolve, 4000));
+      if (!pendingCompletion.current) return;
+      try {
+        await getSession(id);
+        handleTurnFinished();
+        return;
+      } catch {
+        // Either a 404 (genuinely not done yet) or a transient network error -- both just mean
+        // "try again in a bit"; the progress feed is still the primary, faster signal.
+      }
+    }
   }
 
   async function handleStart(e: React.FormEvent) {
@@ -441,6 +464,7 @@ function App() {
         // Still running in the background -- ActivityFeed's own poll (already watching `turn`) is
         // what notices it finished; this only says what to do once it does.
         pendingCompletion.current = () => finishPendingTurn(res.session_id, true);
+        void watchNewSession(res.session_id);
         return;
       }
       applyPage(res.session_id, res.page, true);
