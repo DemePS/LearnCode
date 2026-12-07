@@ -890,6 +890,34 @@ def _malformed_reply_page() -> dict:
     return page
 
 
+def _reemit_as_valid_json(ui: CaptureUI, error: json.JSONDecodeError) -> dict:
+    """Ask the model to resend its own last reply as strictly valid JSON, in the same still-open
+    session, instead of throwing away everything it already wrote and starting the page over.
+
+    "Expecting ',' delimiter" and the like are the signature of one unescaped `"` or `\\` inside a
+    long markdown `content` string -- easy for a long reply to get wrong once, and nothing to do
+    with the actual content. The broken reply is already the turn's last message in the
+    conversation (seedagent appends it on any completed response, not only a valid one), so the
+    model can see exactly what it wrote and just fix the escaping, rather than regenerating the
+    page -- quite possibly a *different* page -- from nothing.
+
+    Raises json.JSONDecodeError (from the retry's own reply, if it got that far, else the original
+    `error`) when this doesn't work either -- the caller already has a handler for that."""
+    if ui._turn_id:
+        progress.step(ui._turn_id, "The reply wasn't valid JSON -- asking it to resend", kind="think")
+    message = (
+        f"Your last reply could not be parsed as JSON: {error}\n\n"
+        "That's almost always a \" or \\ inside a markdown `content` string that wasn't escaped. "
+        "Resend the exact same page, with the exact same content, as one strictly valid JSON "
+        "object: every \" and \\ that appears inside a string value must be escaped as \\\" and "
+        "\\\\. Output nothing but that JSON object."
+    )
+    ok = _streamed_send(ui, message)
+    if not ok or not ui.final_text.strip():
+        raise error
+    return _extract_json(ui.final_text)
+
+
 _SEND_ATTEMPTS = 3
 
 
@@ -1002,8 +1030,11 @@ def _write_exercises(ui: CaptureUI, page: dict, turn_id: str) -> dict[str, dict]
         try:
             exercise = _extract_json(ui.final_text)
         except json.JSONDecodeError as e:
-            _log.warning("%sexercise %r reply was not valid JSON: %s", ui._prefix, open_action, e)
-            continue
+            try:
+                exercise = _reemit_as_valid_json(ui, e)
+            except json.JSONDecodeError as e2:
+                _log.warning("%sexercise %r reply was not valid JSON: %s", ui._prefix, open_action, e2)
+                continue
         if not isinstance(exercise.get("blocks"), list):
             _log.warning("%sexercise %r reply had no usable blocks", ui._prefix, open_action)
             continue
@@ -1078,8 +1109,12 @@ def run_turn(workspace: Path, message: str, resume: bool, turn_id: str = "",
                     try:
                         page = _extract_json(ui.final_text)
                     except json.JSONDecodeError as e:
-                        result = TurnResult(_error_page(f"{e}\n\n{ui.final_text[:2000]}"))
-                    else:
+                        try:
+                            page = _reemit_as_valid_json(ui, e)
+                        except json.JSONDecodeError as e2:
+                            result = TurnResult(_error_page(f"{e2}\n\n{ui.final_text[:2000]}"))
+                            page = None
+                    if page is not None:
                         # A plain page unwraps unchanged; the old {"roadmap": ..., "exercises": [...]} shape
                         # (a resumed conversation that predates this, or a model that ignored the new
                         # protocol) still unwraps too, so this stays a safe no-op either way.
