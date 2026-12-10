@@ -17,6 +17,18 @@ learn-code-build.com {
 
 	handle {
 		root * /srv
+
+		# Vite names every built JS/CSS file after a hash of its own content, so the URL itself
+		# changes on every build -- safe to cache for a year. Everything else (index.html, and
+		# every route try_files falls back to it for) must always be revalidated: it is what
+		# points the browser at the current hashed bundle, so a stale cached copy keeps an old
+		# tab running old code indefinitely (see the "activity feed never stops polling" bug).
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+
+		@html not path /assets/*
+		header @html Cache-Control "no-cache"
+
 		try_files {path} /index.html
 		file_server
 	}
