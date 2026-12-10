@@ -439,15 +439,11 @@ function App() {
       const res = await startSession(obj, turn);
       if (isPending(res)) {
         // Still running in the background -- ActivityFeed's own poll (already watching `turn`) is
-        // what notices it finished; this only says what to do once it does. Goes to the project list
-        // rather than straight into the new roadmap: fetching *that exact page* right as the turn
-        // finishes is its own source of races (see git history), and the list's own click-through
-        // already fetches it safely, well after the turn is over.
-        pendingCompletion.current = () => {
-          navigate({ screen: "projects" }, true);
-          setRoute({ screen: "projects" });
-          setRunning(false);
-        };
+        // what notices it finished; this only says what to do once it does. Safe to fetch the new
+        // page directly at that point: progress.py only marks a turn done after its page is actually
+        // saved (see _run_turn_in_background), so there is no race left to dodge by going through the
+        // project list instead.
+        pendingCompletion.current = () => finishPendingTurn(res.session_id, true);
         return;
       }
       applyPage(res.session_id, res.page, true);
