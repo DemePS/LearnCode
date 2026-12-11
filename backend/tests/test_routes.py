@@ -382,7 +382,7 @@ def test_retry_of_a_failed_action_resends_the_original_action_and_payload(client
     seen_messages = []
 
     def failing_turn(workspace, message, resume, turn_id="", github_token=None,
-                     require_grounding=False, opening=""):
+                     require_grounding=False, opening="", github_refresh=None):
         seen_messages.append(message)
         return agent.TurnResult(agent._error_page("boom"))
 
@@ -412,7 +412,7 @@ def test_retry_of_a_failed_start_turn_replays_the_objective(client, as_user, mon
     calls = []
 
     def failing_turn(workspace, message, resume, turn_id="", github_token=None,
-                     require_grounding=False, opening=""):
+                     require_grounding=False, opening="", github_refresh=None):
         calls.append((message, resume, require_grounding))
         return agent.TurnResult(agent._billing_error_page("no credit"))
 
