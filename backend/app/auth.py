@@ -94,6 +94,58 @@ def decrypt_token(blob: str | None) -> str | None:
         return None
 
 
+def _refresh_access_token(user_id: int) -> str | None:
+    """Exchanges this user's stored refresh token for a new access token and persists the result,
+    returning the new plaintext access token.
+
+    Only ever called when `token_expires_at` is set (see User.token()), i.e. only for an OAuth App
+    with expiring tokens turned on -- so `refresh_token_encrypted` is expected to be set too. Returns
+    None, with every stored token cleared, when it isn't (nothing to refresh with) or GitHub refuses
+    the refresh token itself (revoked, or past its own, longer expiry): that is not recoverable here,
+    and clearing it means the account falls back cleanly to anonymous GitHub access instead of this
+    same doomed refresh being retried on every subsequent turn. The learner's own fix is to sign in
+    again -- see github_lookup.py's 401 message, which already says so."""
+    with db.session_scope() as s:
+        row = s.get(db.User, user_id)
+        if row is None:
+            return None
+        refresh_token = decrypt_token(row.refresh_token_encrypted)
+        if not refresh_token:
+            return None
+        try:
+            response = httpx.post(
+                GITHUB_TOKEN_URL,
+                data={
+                    "client_id": _env("GITHUB_CLIENT_ID"),
+                    "client_secret": _env("GITHUB_CLIENT_SECRET"),
+                    "grant_type": "refresh_token",
+                    "refresh_token": refresh_token,
+                },
+                headers={"Accept": "application/json"},
+                timeout=20,
+            )
+            body = response.json() if response.status_code == 200 else {}
+        except httpx.HTTPError:
+            body = {}
+        new_token = body.get("access_token")
+        if not new_token:
+            row.token_encrypted = None
+            row.refresh_token_encrypted = None
+            row.token_expires_at = None
+            s.commit()
+            return None
+        row.token_encrypted = encrypt_token(new_token)
+        new_refresh = body.get("refresh_token")
+        if new_refresh:
+            row.refresh_token_encrypted = encrypt_token(new_refresh)
+        expires_in = body.get("expires_in")
+        row.token_expires_at = (
+            datetime.now(timezone.utc) + timedelta(seconds=int(expires_in)) if expires_in else None
+        )
+        s.commit()
+        return new_token
+
+
 def hash_session_id(raw: str) -> str:
     """SHA-256 of the cookie value. Only this is stored: a dump of auth_sessions cannot be replayed
     as a login, for the same reason passwords are hashed rather than encrypted."""
@@ -146,6 +198,16 @@ class User:
         self.is_admin = row.is_admin
 
     def token(self) -> str | None:
+        """The plaintext GitHub token to send right now. Refreshes first if `token_expires_at` is set
+        and close to (or past) expiry -- only accounts whose OAuth App has expiring tokens turned on
+        ever have that set at all, so a classic, non-expiring token is returned exactly as stored,
+        with no extra request. A 2-minute margin so a turn that reads this and then spends minutes
+        calling GitHub never crosses the real expiry mid-turn."""
+        expires_at = self._row.token_expires_at
+        if expires_at is not None and expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=timezone.utc)
+        if expires_at is not None and expires_at <= datetime.now(timezone.utc) + timedelta(minutes=2):
+            return _refresh_access_token(self._row.id)
         return decrypt_token(self._row.token_encrypted)
 
 
@@ -276,9 +338,14 @@ async def github_callback(request: Request, code: str = "", state: str = "") -> 
         )
         if token_response.status_code != 200:
             raise HTTPException(400, "GitHub rejected the authorization code")
-        token = token_response.json().get("access_token")
+        token_body = token_response.json()
+        token = token_body.get("access_token")
         if not token:
             raise HTTPException(400, "GitHub did not return an access token")
+        # Present only when this OAuth App has "expiring user tokens" turned on; absent, these stay
+        # None forever and auth.User.token() never tries to refresh (see its own docstring).
+        refresh_token = token_body.get("refresh_token")
+        expires_in = token_body.get("expires_in")
 
         user_response = await client.get(
             GITHUB_USER_URL,
@@ -304,6 +371,10 @@ async def github_callback(request: Request, code: str = "", state: str = "") -> 
         row.name = profile.get("name")
         row.avatar_url = profile.get("avatar_url")
         row.token_encrypted = encrypt_token(token)
+        row.refresh_token_encrypted = encrypt_token(refresh_token) if refresh_token else None
+        row.token_expires_at = (
+            now + timedelta(seconds=int(expires_in)) if expires_in else None
+        )
         row.last_login_at = now
         # One-time bootstrap: the only way an is_admin row ever starts out True. Checked on every
         # login (not just creation) so setting the env var after someone's first sign-in still works,
