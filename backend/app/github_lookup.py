@@ -22,6 +22,7 @@ import os
 import re
 from contextlib import contextmanager
 from contextvars import ContextVar
+from typing import Callable
 
 import httpx
 
@@ -44,15 +45,46 @@ RAW_ACCEPT = "application/vnd.github.raw+json"
 # GITHUB_TOKEN, if the operator set one".
 _token: ContextVar[str | None] = ContextVar("learncode_github_token", default=None)
 
+# How this turn can get a *new* token mid-turn, when a tool is asked to retry after a 401 (see
+# force_token_refresh and the `refresh_token` argument on the tools below). None for a turn with no
+# signed-in learner (nothing to refresh) or no expiring-token support configured -- force_token_refresh
+# is then a no-op, same as not having asked for a refresh at all.
+_refresher: ContextVar["Callable[[], str | None] | None"] = ContextVar(
+    "learncode_github_refresher", default=None)
+
 
 @contextmanager
-def use_token(token: str | None):
-    """Run this turn's GitHub calls as `token` (or anonymously when it is None/blank)."""
-    handle = _token.set(token or None)
+def use_token(token: str | None, refresh: "Callable[[], str | None] | None" = None):
+    """Run this turn's GitHub calls as `token` (or anonymously when it is None/blank).
+
+    `refresh`, when given, is called by force_token_refresh() to obtain a fresh token mid-turn --
+    typically `lambda: user.token(force_refresh=True)`, which is a blocking call to GitHub, so it is
+    only ever invoked when a tool actually asks for it, never eagerly."""
+    token_handle = _token.set(token or None)
+    refresher_handle = _refresher.set(refresh)
     try:
         yield
     finally:
-        _token.reset(handle)
+        _token.reset(token_handle)
+        _refresher.reset(refresher_handle)
+
+
+def force_token_refresh() -> bool:
+    """Ask GitHub for a fresh token right now and use it for the rest of this turn's calls.
+
+    Called when a tool is passed `refresh_token=True`, which the 401 message below tells the model to
+    do once before giving up. Returns whether a new token was actually obtained -- false for an
+    anonymous turn, a non-expiring token, or a refresh GitHub itself refused, in which case the tool
+    call proceeds with whatever token (if any) it already had, and a second 401 is then reported as
+    unrecoverable rather than retried forever."""
+    refresher = _refresher.get()
+    if refresher is None:
+        return False
+    new_token = refresher()
+    if not new_token:
+        return False
+    _token.set(new_token)
+    return True
 
 
 # A ceiling per turn on live searches. The agent used to explore many topics before settling -- one
@@ -138,17 +170,24 @@ def _headers(accept: str | None = None) -> dict:
     return headers
 
 
-def _fetch(path: str, params: dict | None, spend, *, accept: str | None = None):
+def _fetch(path: str, params: dict | None, spend, *, accept: str | None = None,
+           refresh_token: bool = False):
     """GET a GitHub endpoint and return the parsed JSON body.
 
     The README endpoint is the exception: `raw+json` returns the file itself, so its body is returned
     as text and must not be parsed. No caching: each call is a live request, charged to the turn's
     budget. Every learner searches with their own OAuth token (see _headers), so each turn has its own
     rate-limit budget rather than sharing one per server, and there is nothing worth storing between
-    turns to make that worth the complexity."""
+    turns to make that worth the complexity.
+
+    `refresh_token` is the tool's own argument, passed straight through: when true, this call forces a
+    fresh token before it is made (see force_token_refresh), and a 401 that still happens is reported
+    as already-retried rather than inviting yet another retry."""
+    if refresh_token:
+        force_token_refresh()
     spend()  # counted before the request, so a failed call still costs its share of the turn's budget
     response = _get(path, params, accept=accept)
-    _check(response)
+    _check(response, retried=refresh_token)
     if accept == RAW_ACCEPT:
         return response.text
     return response.json()
@@ -164,18 +203,32 @@ def _get(path: str, params: dict | None = None, *, accept: str | None = None) ->
         raise ToolError(f"GitHub could not be reached ({type(e).__name__}: {e}).")
 
 
-def _check(response: httpx.Response) -> None:
+def _check(response: httpx.Response, *, retried: bool = False) -> None:
     """Turn GitHub's error replies into messages the model can act on, rather than a stack trace."""
     if response.status_code == 200:
         return
     if response.status_code == 401:
-        # The learner's token was rejected (revoked, or expired). Telling the model to carry on
-        # without asserting a repository URL matters more than the error itself: the alternative is a
-        # confident page naming a project the model never managed to confirm.
+        if retried:
+            # This call already forced a fresh token (refresh_token=True) and GitHub rejected it
+            # again -- a retry would not help a second time, so this is the one case where asking the
+            # learner to reconnect is actually warranted rather than a first resort.
+            raise ToolError(
+                "GitHub still rejected the signed-in account's credentials (401) after refreshing the "
+                "token. Stop searching: describe the project you would build and its shape, but do "
+                "not assert a repository URL you could not confirm. The learner needs to sign in to "
+                "GitHub again."
+            )
+        # The learner's token was rejected (revoked, or expired). This may just be a stale token that
+        # a refresh fixes -- cheaper to try that once than to send the learner to sign in again for
+        # something that heals itself. Telling the model how to retry matters more than the error
+        # itself: the alternative is a confident page naming a project the model never managed to
+        # confirm.
         raise ToolError(
-            "GitHub rejected the signed-in account's credentials (401). Stop searching: describe the "
-            "project you would build and its shape, but do not assert a repository URL you could not "
-            "confirm. The learner may need to sign in again."
+            "GitHub rejected the signed-in account's credentials (401). Retry this exact call once "
+            "with refresh_token=true to force a fresh token before giving up. Stop searching only if "
+            "it still fails after that: describe the project you would build and its shape, but do "
+            "not assert a repository URL you could not confirm, and tell the learner they may need to "
+            "sign in to GitHub again."
         )
     if response.status_code == 403 and "rate limit" in response.text.lower():
         reset = response.headers.get("X-RateLimit-Reset")
@@ -218,7 +271,7 @@ def _describe(item: dict, verbose: bool) -> str:
 
 
 def tool_search_repos(query: str, language: str = "", min_stars: int = 50,
-                      max_results: int = 5) -> str:
+                      max_results: int = 5, refresh_token: bool = False) -> str:
     """Search GitHub for repositories matching a description of what the project does."""
     if not isinstance(query, str) or not query.strip():
         raise ToolError("Give a non-empty search query describing what the project does.")
@@ -236,7 +289,7 @@ def tool_search_repos(query: str, language: str = "", min_stars: int = 50,
     count = 5 if max_results is None else max(1, min(int(max_results), MAX_PER_PAGE))
     data = _fetch("/search/repositories",
                   {"q": full_query, "sort": "stars", "order": "desc", "per_page": count},
-                  spend=_spend_search)
+                  spend=_spend_search, refresh_token=refresh_token)
 
     items = data.get("items", [])
     if not items:
@@ -252,12 +305,12 @@ def tool_search_repos(query: str, language: str = "", min_stars: int = 50,
     return "\n".join(lines)
 
 
-def tool_get_repo(repo: str) -> str:
+def tool_get_repo(repo: str, refresh_token: bool = False) -> str:
     """Confirm one repository exists ("owner/name") and report its facts; 404 when it does not."""
     if not isinstance(repo, str) or "/" not in repo.strip():
         raise ToolError('Give the repository as "owner/name", for example "tiangolo/fastapi".')
     slug = repo.strip().strip("/")
-    item = _fetch(f"/repos/{slug}", None, spend=lambda: None)
+    item = _fetch(f"/repos/{slug}", None, spend=lambda: None, refresh_token=refresh_token)
 
     lines = [f"{item['full_name']} exists on GitHub.", _describe(item, verbose=True)]
     if item.get("archived"):
@@ -273,7 +326,7 @@ def tool_get_repo(repo: str) -> str:
 _REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 
 
-def tool_read_readme(repo: str) -> str:
+def tool_read_readme(repo: str, refresh_token: bool = False) -> str:
     """Read one repository's README, to check a candidate is what the learner actually needs.
 
     Stateless, unlike the browsing tools it replaces: no browser process, no page buffer, no shared
@@ -287,7 +340,8 @@ def tool_read_readme(repo: str) -> str:
     slug = repo.strip()
     # raw+json returns the file's bytes as the body, so there is no second request for a blob and no
     # base64 decoding step that could fail on an unusual repository.
-    body = _fetch(f"/repos/{slug}/readme", None, spend=_spend_readme, accept=RAW_ACCEPT)
+    body = _fetch(f"/repos/{slug}/readme", None, spend=_spend_readme, accept=RAW_ACCEPT,
+                  refresh_token=refresh_token)
     text = body if isinstance(body, str) else json.dumps(body)
     text = text.strip()
     if not text:
@@ -318,6 +372,12 @@ README_SCHEMA = {
         "properties": {
             "repo": {"type": "string",
                      "description": "Repository as 'owner/name', for example 'tiangolo/fastapi'."},
+            "refresh_token": {
+                "type": "boolean",
+                "description": "Set true to retry after this exact call was rejected with 401 -- it "
+                               "forces a fresh GitHub token before trying again. Leave false "
+                               "otherwise.",
+            },
         },
         "required": ["repo"],
     },
@@ -348,6 +408,12 @@ SEARCH_SCHEMA = {
                                          "see everything)."},
             "max_results": {"type": "integer", "minimum": 1, "maximum": 20,
                             "description": "How many to return (default 5)."},
+            "refresh_token": {
+                "type": "boolean",
+                "description": "Set true to retry after this exact call was rejected with 401 -- it "
+                               "forces a fresh GitHub token before trying again. Leave false "
+                               "otherwise.",
+            },
         },
         "required": ["query"],
     },

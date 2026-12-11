@@ -27,6 +27,7 @@ import threading
 from contextlib import contextmanager
 from contextvars import ContextVar
 from pathlib import Path
+from typing import Callable
 
 from seedagent import state
 from seedagent import session
@@ -1045,7 +1046,8 @@ def _write_exercises(ui: CaptureUI, page: dict, turn_id: str) -> dict[str, dict]
 
 def run_turn(workspace: Path, message: str, resume: bool, turn_id: str = "",
              github_token: str | None = None, require_grounding: bool = False,
-             opening: str = "Building your project") -> TurnResult:
+             opening: str = "Building your project",
+             github_refresh: Callable[[], str | None] | None = None) -> TurnResult:
     """Run one instruction in this session's project and return its TurnResult -- the page to show, plus
     any exercises the turn generated alongside it. Blocks the calling thread while the model answers;
     call it from a worker thread in async code.
@@ -1074,14 +1076,18 @@ def run_turn(workspace: Path, message: str, resume: bool, turn_id: str = "",
     `opening` is the feed's first line, shown while the model composes before any tool has run. It names
     what this turn is doing, so it is the caller's to choose: "your objective" only describes the turn
     that writes the roadmap from a fresh objective, and a submission graded under that sentence reads as
-    though the agent had lost track of what it was doing."""
+    though the agent had lost track of what it was doing.
+
+    `github_refresh`, when given, is what the GitHub tools call when the model passes them
+    `refresh_token=True` after a 401 -- typically `lambda: user.token(force_refresh=True)`. It is a
+    blocking call to GitHub, so it is only ever made when a tool actually asks for it, never eagerly."""
     ui = CaptureUI(prefix=workspace.name, turn_id=turn_id)
     if turn_id:
         # A turn opens with a model call that can take several seconds before any tool runs, so the
         # feed needs a first line immediately or the panel sits empty and looks broken.
         progress.step(turn_id, opening, kind="think")
     result: TurnResult | None = None
-    with github_lookup.use_token(github_token), _turn_slot(turn_id):
+    with github_lookup.use_token(github_token, github_refresh), _turn_slot(turn_id):
         reset_turn_budget()  # the per-turn GitHub lookup cap starts fresh for every instruction
         reset_readme_budget()
         try:
@@ -1200,7 +1206,8 @@ def _split_exercises(payload: dict) -> TurnResult:
             exercises[open_action.strip()] = exercise
     return TurnResult(roadmap, exercises)
 
-def ask(workspace: Path, question: str, context: dict, github_token: str | None = None) -> str:
+def ask(workspace: Path, question: str, context: dict, github_token: str | None = None,
+        github_refresh: Callable[[], str | None] | None = None) -> str:
     """The floating help-widget side channel: answered with the project's conversation so far as
     context (so it knows what project, what exercise) but, per the "Side questions" rule in
     PAGE_SYSTEM_PROMPT, as plain prose rather than a page -- so the answer can be shown alongside
@@ -1228,7 +1235,7 @@ def ask(workspace: Path, question: str, context: dict, github_token: str | None 
         f"Context (their current exercise, if any): {json.dumps(context)}"
     )
     ui = CaptureUI(prefix=workspace.name)
-    with github_lookup.use_token(github_token), _turn_slot(""), _ask_session(workspace.name):
+    with github_lookup.use_token(github_token, github_refresh), _turn_slot(""), _ask_session(workspace.name):
         with _agent_session(workspace, ui, ASK_TOOLS, True) as _sess:
             # None in tests, where the mock session never calls the real open_project that would set
             # it -- nothing to snapshot or restore there, since no file is ever written either.
