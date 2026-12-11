@@ -336,3 +336,93 @@ def test_an_undecryptable_token_degrades_instead_of_raising(app_module, github, 
         user = s.scalar(select(db.User).where(db.User.github_id == PROFILE["id"]))
         assert auth.decrypt_token(user.token_encrypted) is None
         assert auth.User(user).token() is None
+
+
+def test_login_stores_a_refresh_token_and_expiry_when_github_sends_them(app_module, github):
+    """Only an OAuth App with expiring tokens turned on ever sends these -- the common case (tested
+    everywhere else in this module) has neither, and must leave both columns None."""
+    github.answers["oauth"] = httpx.Response(
+        200, json={"access_token": TOKEN, "refresh_token": "a-refresh-token", "expires_in": 28800}
+    )
+    before = datetime.now(timezone.utc)
+    with TestClient(app_module.app) as client:
+        sign_in(client, github)
+
+    with db.session_scope() as s:
+        user = s.scalar(select(db.User).where(db.User.github_id == PROFILE["id"]))
+        assert auth.decrypt_token(user.refresh_token_encrypted) == "a-refresh-token"
+        assert user.token_expires_at is not None
+        expires_at = user.token_expires_at.replace(tzinfo=timezone.utc)
+        assert before + timedelta(seconds=28800) <= expires_at <= before + timedelta(seconds=28801)
+
+
+def test_token_refreshes_itself_shortly_before_expiry(app_module, github, monkeypatch):
+    """The whole point: a turn must never be handed a token GitHub is about to consider stale."""
+    github.answers["oauth"] = httpx.Response(
+        200, json={"access_token": TOKEN, "refresh_token": "old-refresh", "expires_in": 60}
+    )
+    with TestClient(app_module.app) as client:
+        sign_in(client, github)
+
+    refresh_calls: list[httpx.Request] = []
+
+    def fake_post(url, *, data, headers, timeout):
+        refresh_calls.append(data)
+        assert data["grant_type"] == "refresh_token"
+        assert data["refresh_token"] == "old-refresh"
+        return httpx.Response(
+            200, json={"access_token": "new-token", "refresh_token": "new-refresh", "expires_in": 28800}
+        )
+
+    monkeypatch.setattr(auth.httpx, "post", fake_post)
+
+    with db.session_scope() as s:
+        row = s.scalar(select(db.User).where(db.User.github_id == PROFILE["id"]))
+        # expires_in=60 above already put this within the 2-minute refresh margin.
+        token = auth.User(row).token()
+
+    assert token == "new-token"
+    assert len(refresh_calls) == 1
+    with db.session_scope() as s:
+        row = s.scalar(select(db.User).where(db.User.github_id == PROFILE["id"]))
+        assert auth.decrypt_token(row.token_encrypted) == "new-token"
+        assert auth.decrypt_token(row.refresh_token_encrypted) == "new-refresh"
+        assert row.token_expires_at.replace(tzinfo=timezone.utc) > datetime.now(timezone.utc) + timedelta(hours=7)
+
+
+def test_a_refresh_token_github_also_rejects_clears_every_stored_token(app_module, github, monkeypatch):
+    """Not recoverable here -- clearing everything means the account falls back to anonymous GitHub
+    access instead of this exact, doomed refresh being retried on every subsequent turn."""
+    github.answers["oauth"] = httpx.Response(
+        200, json={"access_token": TOKEN, "refresh_token": "revoked-refresh", "expires_in": 60}
+    )
+    with TestClient(app_module.app) as client:
+        sign_in(client, github)
+
+    monkeypatch.setattr(auth.httpx, "post", lambda *a, **k: httpx.Response(401, json={}))
+
+    with db.session_scope() as s:
+        row = s.scalar(select(db.User).where(db.User.github_id == PROFILE["id"]))
+        assert auth.User(row).token() is None
+
+    with db.session_scope() as s:
+        row = s.scalar(select(db.User).where(db.User.github_id == PROFILE["id"]))
+        assert row.token_encrypted is None
+        assert row.refresh_token_encrypted is None
+        assert row.token_expires_at is None
+
+
+def test_a_non_expiring_token_is_never_refreshed(app_module, github, monkeypatch):
+    """The overwhelmingly common case (no expiry at all): token() must not even attempt a refresh."""
+    with TestClient(app_module.app) as client:
+        sign_in(client, github)
+
+    def fail(*a, **k):
+        raise AssertionError("token() must not call GitHub when token_expires_at is None")
+
+    monkeypatch.setattr(auth.httpx, "post", fail)
+
+    with db.session_scope() as s:
+        row = s.scalar(select(db.User).where(db.User.github_id == PROFILE["id"]))
+        assert row.token_expires_at is None
+        assert auth.User(row).token() == TOKEN
