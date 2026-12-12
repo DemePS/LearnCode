@@ -33,11 +33,19 @@ jobs:
           aws-region: eu-west-3
 
       - name: Pull latest code and rebuild on the instance
+        env:
+          # The repo went private, so the instance's plain, unauthenticated HTTPS clone can no longer
+          # fetch (git fails outright: no TTY to prompt for a username). This job's own GITHUB_TOKEN
+          # (contents: read, per the permissions block above, and already expired by the time the job
+          # ends) is passed as a bearer header to this one `git fetch` -- nothing new to provision, and
+          # nothing persisted in the instance's git config afterwards.
+          REPO_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          cmd="cd /opt/learncode && git -c http.extraheader=\"AUTHORIZATION: bearer ${REPO_TOKEN}\" fetch origin && git reset --hard origin/main && bash infra/deploy.sh"
           command_id=$(aws ssm send-command \
             --instance-ids "${{ vars.EC2_INSTANCE_ID }}" \
             --document-name "AWS-RunShellScript" \
-            --parameters 'commands=["cd /opt/learncode && git fetch origin && git reset --hard origin/main && bash infra/deploy.sh"]' \
+            --parameters "$(jq -n --arg cmd "$cmd" '{commands: [$cmd]}')" \
             --query 'Command.CommandId' --output text)
 
           # SendCommand only confirms AWS accepted the request -- poll until the instance
