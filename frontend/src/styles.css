@@ -366,11 +366,11 @@ main {
 
 /* The intro card reads left-aligned (see the comment on .signin.intro above), but the title and the
  * sign-in button are the two things meant to draw the eye, so they're centered against that
- * left-aligned body rather than following it. */
+ * left-aligned body rather than following it. The button itself is already full-width (see
+ * .signin.intro .btn below); a <button> centers its own text by browser default, but this one is an
+ * <a> (a full navigation, not a fetch -- it has to follow the OAuth redirect), which doesn't. */
 .signin.intro .btn-primary {
-  display: block;
-  width: fit-content;
-  margin: 0 auto;
+  text-align: center;
 }
 
 .signin.intro p {
