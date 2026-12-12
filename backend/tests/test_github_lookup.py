@@ -251,6 +251,34 @@ def test_a_401_after_refresh_token_tells_the_model_to_stop_for_good(monkeypatch)
     assert "refresh_token=true" not in message
 
 
+def test_a_401_drops_the_dead_token_for_the_rest_of_the_turn(monkeypatch):
+    """A learner's token that comes back 401 must not be resent on the turn's next call -- otherwise a
+    model that tries a *different* query instead of actually stopping (see the 401 message) just burns
+    the whole search budget on guaranteed failures, when the OAuth app's own credentials could have
+    answered instead. The first 401 clears it; no retry needed to prove it is dead."""
+    calls = []
+
+    def handler(url, **kw):
+        calls.append(kw["headers"].get("Authorization"))
+        if len(calls) == 1:
+            return httpx.Response(401, json={"message": "Bad credentials"})
+        return httpx.Response(200, json={"total_count": 0, "items": []})
+
+    monkeypatch.setattr(gh.httpx, "get", handler)
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    monkeypatch.delenv("GH_TOKEN", raising=False)
+    monkeypatch.setenv("GITHUB_CLIENT_ID", "app-id")
+    monkeypatch.setenv("GITHUB_CLIENT_SECRET", "app-secret")
+    with gh.use_token("dead-token"):
+        with pytest.raises(ToolError):
+            gh.tool_search_repos("first query")
+        gh.tool_search_repos("second query")
+    assert calls[0] == "Bearer dead-token"
+    import base64
+
+    assert calls[1] == "Basic " + base64.b64encode(b"app-id:app-secret").decode()
+
+
 def test_a_spent_rate_limit_is_explained(monkeypatch):
     monkeypatch.setattr(gh.httpx, "get", lambda url, **kw: httpx.Response(
         403, json={"message": "API rate limit exceeded"},

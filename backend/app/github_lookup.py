@@ -222,6 +222,14 @@ def _check(response: httpx.Response, *, retried: bool = False) -> None:
     if response.status_code == 200:
         return
     if response.status_code == 401:
+        # Stop using this token for the rest of the turn, on the first 401 already -- not only once a
+        # retry confirms it. The search budget (SEARCHES_PER_TURN) already bounds how many calls a
+        # dead token could waste; what it doesn't fix is that every one of those calls would otherwise
+        # resend the very same rejected token, when _headers()'s own next tier (the operator token, or
+        # the OAuth app's client credentials) has an actual chance of working. force_token_refresh()
+        # does not depend on this being set -- a refresh either replaces it with a fresh token or
+        # leaves it cleared, either way correct.
+        _token.set(None)
         if retried:
             # This call already forced a fresh token (refresh_token=True) and GitHub rejected it
             # again -- a retry would not help a second time, so this is the one case where asking the
