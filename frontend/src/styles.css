@@ -1033,6 +1033,7 @@ main {
 /* A fenced block. The prose styles above give `code` an inline pill background, which looks wrong
    filling a whole block, so the pre and the code inside it are reset here. */
 .block-markdown pre {
+  position: relative;
   background: #0b0d12;
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -1040,6 +1041,33 @@ main {
   margin: 14px 0;
   overflow-x: auto;
   line-height: 1.5;
+}
+
+/* Pinned to the block's own top-right corner, not the viewport's, so it stays put while a wide
+   snippet scrolls horizontally underneath it. */
+.md-copy-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  padding: 4px 8px;
+  cursor: pointer;
+  line-height: 1.4;
+}
+
+.md-copy-btn:hover {
+  color: var(--text);
+  border-color: var(--accent);
+}
+
+.md-copy-btn.copied {
+  color: var(--good);
+  border-color: var(--good);
 }
 
 .block-markdown pre code {
