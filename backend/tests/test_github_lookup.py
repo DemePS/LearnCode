@@ -169,6 +169,61 @@ def test_a_rejected_token_tells_the_model_to_stop(monkeypatch):
     assert "401" in message and "Stop searching" in message
 
 
+def test_a_first_401_tells_the_model_to_retry_with_refresh_token(monkeypatch):
+    """The first 401 should not immediately send the learner away: it should invite exactly one retry
+    with refresh_token=true before giving up."""
+    monkeypatch.setattr(gh.httpx, "get",
+                        lambda url, **kw: httpx.Response(401, json={"message": "Bad credentials"}))
+    with pytest.raises(ToolError) as excinfo:
+        gh.tool_search_repos("anything")
+    message = str(excinfo.value)
+    assert "refresh_token=true" in message
+    assert "sign in" in message
+
+
+def test_refresh_token_forces_a_fresh_token_before_the_call(requests_seen):
+    """refresh_token=True must obtain a new token via the turn's refresher *before* the request is
+    made, and that new token -- not the one use_token was opened with -- is what gets sent."""
+    with gh.use_token("stale-token", refresh=lambda: "fresh-token"):
+        gh.tool_search_repos("anything", refresh_token=True)
+    assert requests_seen[0].headers["authorization"] == "Bearer fresh-token"
+
+
+def test_refresh_token_false_never_calls_the_refresher(requests_seen):
+    """The common case: refresh_token=False must not touch the refresher at all, even when one is
+    configured, or every ordinary call would pay for a GitHub round trip it never asked for."""
+    def boom():
+        raise AssertionError("the refresher must not be called when refresh_token=False")
+
+    with gh.use_token("stale-token", refresh=boom):
+        gh.tool_search_repos("anything", refresh_token=False)
+    assert requests_seen[0].headers["authorization"] == "Bearer stale-token"
+
+
+def test_refresh_token_without_a_refresher_still_tries_the_call(requests_seen, monkeypatch):
+    """An anonymous turn (no signed-in learner, so no refresher) asking for refresh_token=True must
+    not be refused outright -- it just has nothing to refresh, and the call still goes through."""
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    monkeypatch.delenv("GH_TOKEN", raising=False)
+    with gh.use_token(None):
+        gh.tool_search_repos("anything", refresh_token=True)
+    assert "authorization" not in requests_seen[0].headers
+
+
+def test_a_401_after_refresh_token_tells_the_model_to_stop_for_good(monkeypatch):
+    """Once the model has already retried with refresh_token=true and GitHub still says no, the
+    message must stop inviting another retry and tell the model the learner needs to reconnect."""
+    monkeypatch.setattr(gh.httpx, "get",
+                        lambda url, **kw: httpx.Response(401, json={"message": "Bad credentials"}))
+    with gh.use_token("token", refresh=lambda: "new-token"):
+        with pytest.raises(ToolError) as excinfo:
+            gh.tool_search_repos("anything", refresh_token=True)
+    message = str(excinfo.value)
+    assert "Stop searching" in message
+    assert "sign in" in message
+    assert "refresh_token=true" not in message
+
+
 def test_a_spent_rate_limit_is_explained(monkeypatch):
     monkeypatch.setattr(gh.httpx, "get", lambda url, **kw: httpx.Response(
         403, json={"message": "API rate limit exceeded"},

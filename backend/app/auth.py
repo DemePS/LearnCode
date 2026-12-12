@@ -197,16 +197,24 @@ class User:
         self.avatar_url = row.avatar_url
         self.is_admin = row.is_admin
 
-    def token(self) -> str | None:
+    def token(self, *, force_refresh: bool = False) -> str | None:
         """The plaintext GitHub token to send right now. Refreshes first if `token_expires_at` is set
         and close to (or past) expiry -- only accounts whose OAuth App has expiring tokens turned on
         ever have that set at all, so a classic, non-expiring token is returned exactly as stored,
         with no extra request. A 2-minute margin so a turn that reads this and then spends minutes
-        calling GitHub never crosses the real expiry mid-turn."""
+        calling GitHub never crosses the real expiry mid-turn.
+
+        `force_refresh=True` refreshes even when `token_expires_at` says there is time left -- used
+        when a GitHub call came back 401 despite that, which only happens when GitHub revoked the
+        token early for a reason `token_expires_at` cannot see. Still a no-op without an expiring
+        token to refresh in the first place: a classic token that was revoked cannot be repaired by
+        asking GitHub for a new one, only by signing in again."""
         expires_at = self._row.token_expires_at
         if expires_at is not None and expires_at.tzinfo is None:
             expires_at = expires_at.replace(tzinfo=timezone.utc)
-        if expires_at is not None and expires_at <= datetime.now(timezone.utc) + timedelta(minutes=2):
+        if expires_at is not None and (
+            force_refresh or expires_at <= datetime.now(timezone.utc) + timedelta(minutes=2)
+        ):
             return _refresh_access_token(self._row.id)
         return decrypt_token(self._row.token_encrypted)
 
