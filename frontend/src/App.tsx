@@ -382,11 +382,13 @@ function App() {
   }
 
   /** Remember which screen a project's page belongs at, so a reload reopens the same one. A page
-   * carrying its own open_action is an exercise; a page with a roadmap is the roadmap; anything else
-   * is the project's newest page. */
+   * carrying a roadmap block is the roadmap -- checked first, because the roadmap keeps its own
+   * open_action too (see agent.py's _split_exercises), so testing open_action first would route it
+   * as an exercise. Anything else with an open_action is an exercise; anything else is the project's
+   * newest page. */
   function routeForPage(current: Page, id: string): Route {
-    if (current.open_action) return { screen: "exercise", sessionId: id, exerciseId: current.open_action };
     if (current.blocks.some((b) => b.type === "roadmap")) return { screen: "roadmap", sessionId: id };
+    if (current.open_action) return { screen: "exercise", sessionId: id, exerciseId: current.open_action };
     return { screen: "project", sessionId: id };
   }
 
