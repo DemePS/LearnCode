@@ -89,11 +89,11 @@ def force_token_refresh() -> bool:
 
 # A ceiling per turn on live searches. The agent used to explore many topics before settling -- one
 # turn in testing made 15 searches, and without a token every learner shares one IP's 60 requests an
-# hour (see _headers), so an unbounded turn starves everyone else for the rest of the hour. Two
-# searches is enough to find a project: search_repos orders by stars, so the top three are already
-# the candidates, and the clone that follows is the real confirmation.
-SEARCHES_PER_TURN = int(os.environ.get("LEARNCODE_GITHUB_SEARCHES_PER_TURN", "2"))
-READMES_PER_TURN = int(os.environ.get("LEARNCODE_GITHUB_READMES_PER_TURN", "3"))
+# hour (see _headers), so an unbounded turn starves everyone else for the rest of the hour. Four
+# searches gives the agent room to retry a bad query (an unfamiliar tool, a renamed project) without
+# starving everyone else's shared anonymous budget.
+SEARCHES_PER_TURN = int(os.environ.get("LEARNCODE_GITHUB_SEARCHES_PER_TURN", "4"))
+READMES_PER_TURN = int(os.environ.get("LEARNCODE_GITHUB_READMES_PER_TURN", "4"))
 
 # Per turn, not per process, and per request, not shared: two learners' turns must not spend each
 # other's budget. A ContextVar holding a mutable counter is copied per context, so reset_turn_budget()
