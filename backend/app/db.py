@@ -48,7 +48,13 @@ class Base(DeclarativeBase):
 class User(Base):
     """One GitHub account. `token_encrypted` holds the Fernet ciphertext of their OAuth token: the
     plaintext exists only for the duration of a turn, because several turns run at once and a shared
-    token would leak one learner's rate limit (and identity) into another's requests."""
+    token would leak one learner's rate limit (and identity) into another's requests.
+
+    `refresh_token_encrypted` and `token_expires_at` are only ever set when GitHub's OAuth App has
+    expiring tokens turned on -- plain, non-expiring OAuth tokens leave both None forever, and nothing
+    here behaves any differently for them. When they are set, auth.User.token() exchanges the refresh
+    token for a new access token shortly before expiry, so a turn never spends a token GitHub is about
+    to (or already does) reject with 401 -- see auth.py's module docstring for why that mattered."""
 
     __tablename__ = "users"
 
@@ -58,6 +64,8 @@ class User(Base):
     name: Mapped[str | None] = mapped_column(String(255))
     avatar_url: Mapped[str | None] = mapped_column(String(1024))
     token_encrypted: Mapped[str | None] = mapped_column(String(2048))
+    refresh_token_encrypted: Mapped[str | None] = mapped_column(String(2048))
+    token_expires_at: Mapped[datetime | None] = mapped_column(DateTime)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime)
     # The source of truth for who can reach /api/admin/*. LEARNCODE_BOOTSTRAP_ADMIN_LOGIN (see
@@ -218,8 +226,20 @@ def _ensure_columns() -> None:
 
     Adds `learn_sessions.guest_token_hash` the same way: nullable, so every existing row (owned by a
     real signed-in learner already) reads back as None, which is exactly "not a guest-created, unclaimed
-    project" -- the only state those rows could ever have been in anyway."""
+    project" -- the only state those rows could ever have been in anyway.
+
+    Adds `users.refresh_token_encrypted` and `users.token_expires_at`, both nullable, so every account
+    that signed in before these existed reads back as None -- exactly the same as an account whose
+    OAuth token simply never expires, which is the only state auth.py treats differently (it refreshes
+    only when `token_expires_at` is set)."""
     inspector = inspect(_engine)
+    if "users" in inspector.get_table_names():
+        existing_user_cols = {c["name"] for c in inspector.get_columns("users")}
+        with _engine.begin() as conn:
+            if "refresh_token_encrypted" not in existing_user_cols:
+                conn.exec_driver_sql("ALTER TABLE users ADD COLUMN refresh_token_encrypted VARCHAR(2048)")
+            if "token_expires_at" not in existing_user_cols:
+                conn.exec_driver_sql("ALTER TABLE users ADD COLUMN token_expires_at TIMESTAMP")
     if "learn_sessions" in inspector.get_table_names():
         existing = {c["name"] for c in inspector.get_columns("learn_sessions")}
         with _engine.begin() as conn:

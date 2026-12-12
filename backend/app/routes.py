@@ -456,7 +456,11 @@ async def ask(session_id: str, body: AskRequest, user: User = Depends(current_us
     if not lock.acquire(blocking=False):
         raise HTTPException(409, "A turn is already running for this session")
     try:
-        answer = await run_in_threadpool(agent.ask, workspace, question, body.context, user.token())
+        # user.token() can make a blocking refresh-token request to GitHub (see auth.User.token()), so
+        # it goes inside the threadpool call too, not evaluated here on the event loop.
+        answer = await run_in_threadpool(
+            lambda: agent.ask(workspace, question, body.context, user.token())
+        )
     finally:
         lock.release()
     return AskResponse(answer=answer)
