@@ -382,11 +382,13 @@ function App() {
   }
 
   /** Remember which screen a project's page belongs at, so a reload reopens the same one. A page
-   * carrying its own open_action is an exercise; a page with a roadmap is the roadmap; anything else
-   * is the project's newest page. */
+   * with a roadmap block is the roadmap -- checked first, because the roadmap page also carries its
+   * own open_action (see _split_exercises) and would otherwise be mistaken for an exercise. A page
+   * carrying an open_action (and no roadmap block) is an exercise; anything else is the project's
+   * newest page. */
   function routeForPage(current: Page, id: string): Route {
-    if (current.open_action) return { screen: "exercise", sessionId: id, exerciseId: current.open_action };
     if (current.blocks.some((b) => b.type === "roadmap")) return { screen: "roadmap", sessionId: id };
+    if (current.open_action) return { screen: "exercise", sessionId: id, exerciseId: current.open_action };
     return { screen: "project", sessionId: id };
   }
 
