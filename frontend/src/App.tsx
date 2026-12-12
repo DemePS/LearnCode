@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ApiError,
   GITHUB_LOGIN_URL,
@@ -150,11 +150,6 @@ function App() {
   // afterwards. Setting it only once the response came back meant the feed mounted for zero frames:
   // React batches the "stop running" update with it, so the feed was never visible at all.
   const [turnId, setTurnId] = useState("");
-  // Set only while startSession/sendAction answered with a TurnPending marker (see api.ts): what to
-  // do once ActivityFeed's onDone reports the backgrounded turn actually finished. A ref, not state,
-  // because it is never rendered from and must be visible to the onDone callback passed down this
-  // same render without becoming a dependency that restarts that effect.
-  const pendingCompletion = useRef<(() => void) | null>(null);
   // The project list is a screen of its own, not a panel over the roadmap: it is where a learner picks
   // a project to go back to, so it replaces the page rather than covering it. It has a URL (/projects),
   // as every screen does, so a reload keeps the learner on it.
@@ -382,9 +377,9 @@ function App() {
   }
 
   /** Remember which screen a project's page belongs at, so a reload reopens the same one. A page
-   * with a roadmap block is the roadmap -- checked first, because the roadmap page also carries its
-   * own open_action (see _split_exercises) and would otherwise be mistaken for an exercise. A page
-   * carrying an open_action (and no roadmap block) is an exercise; anything else is the project's
+   * carrying a roadmap block is the roadmap -- checked first, because the roadmap keeps its own
+   * open_action too (see agent.py's _split_exercises), so testing open_action first would route it
+   * as an exercise. Anything else with an open_action is an exercise; anything else is the project's
    * newest page. */
   function routeForPage(current: Page, id: string): Route {
     if (current.blocks.some((b) => b.type === "roadmap")) return { screen: "roadmap", sessionId: id };
@@ -403,12 +398,24 @@ function App() {
     setRoute(next);
   }
 
-  /** What runs once a turn that answered with a TurnPending marker (see api.ts) actually finishes --
-   * called from ActivityFeed's onDone, by way of `pendingCompletion` (see its declaration above). By
-   * then the backgrounded turn has persisted its page (routes.py's _run_turn_in_background only marks
-   * progress done after that save), so this plain refetch is guaranteed to find it. */
-  async function finishPendingTurn(id: string, replace: boolean) {
+  /** Waits for a backgrounded turn (see api.ts's TurnPending) to actually finish, by polling its
+   * progress feed itself -- the same endpoint ActivityFeed polls for display, but as its own,
+   * independent loop, so whether the page ends up fetched and shown never depends on timing against
+   * ActivityFeed's own poll ticks. Resolves once the feed reports done; the caller still has to fetch
+   * the page itself (this never returns page content), but by then routes.py's
+   * _run_turn_in_background has already persisted it, so that fetch is guaranteed to find it. */
+  async function waitForTurn(turnId: string): Promise<void> {
+    while (true) {
+      const snap = await getProgress(turnId);
+      if (snap.done) return;
+      await new Promise((resolve) => setTimeout(resolve, 600));
+    }
+  }
+
+  /** What runs once a turn that answered with a TurnPending marker (see api.ts) actually finishes. */
+  async function finishPendingTurn(turnId: string, id: string, replace: boolean) {
     try {
+      await waitForTurn(turnId);
       const res = await getSession(id);
       applyPage(id, res.page, replace);
     } catch (err) {
@@ -423,8 +430,9 @@ function App() {
    * getSession's latest_page -- the roadmap keeps its own open_action (see _split_exercises), so
    * latest_page's "newest page" would otherwise be routed as an exercise by routeForPage, which
    * checks open_action before the roadmap block. */
-  async function finishPendingRoadmap(id: string, replace: boolean) {
+  async function finishPendingRoadmap(turnId: string, id: string, replace: boolean) {
     try {
+      await waitForTurn(turnId);
       const res = await getRoadmap(id);
       applyPage(id, res.page, replace);
     } catch (err) {
@@ -432,15 +440,6 @@ function App() {
     } finally {
       setRunning(false);
     }
-  }
-
-  /** Wired to both ActivityFeed instances' onDone: takes whatever handleStart/handleAction left in
-   * `pendingCompletion` and runs it, exactly once. A no-op when the turn that just finished never
-   * went through the pending branch in the first place (the far more common case). */
-  function handleTurnFinished() {
-    const complete = pendingCompletion.current;
-    pendingCompletion.current = null;
-    complete?.();
   }
 
   async function handleStart(e: React.FormEvent) {
@@ -457,19 +456,9 @@ function App() {
     try {
       const res = await startSession(obj, turn);
       if (isPending(res)) {
-        // Still running in the background -- ActivityFeed's own poll (already watching `turn`) is
-        // what notices it finished; this only says what to do once it does. Safe to fetch the new
-        // page directly at that point: progress.py only marks a turn done after its page is actually
-        // saved (see _run_turn_in_background), so there is no race left to dodge by going through the
-        // project list instead.
-        pendingCompletion.current = () => finishPendingRoadmap(res.session_id, true);
-        // ActivityFeed started polling `turn` the instant it mounted, well before this request
-        // resolved -- if the background work finished in that window, its poll already saw `done`
-        // and fired onDone against a still-null pendingCompletion (a silent no-op, since it set the
-        // ref above only just now). Check once more right here so that race can't leave the feed
-        // stuck forever waiting for an onDone that already happened.
-        const snap = await getProgress(turn);
-        if (snap.done) handleTurnFinished();
+        // Still running in the background -- waitForTurn (inside finishPendingRoadmap) is its own
+        // poll, independent of ActivityFeed's, so there is nothing else to coordinate here.
+        void finishPendingRoadmap(turn, res.session_id, true);
         return;
       }
       applyPage(res.session_id, res.page, true);
@@ -498,11 +487,7 @@ function App() {
       const res = await sendAction(sessionId, action, payload, turn);
       if (isPending(res)) {
         pending = true;
-        pendingCompletion.current = () => finishPendingTurn(sessionId, false);
-        // See the matching comment in handleStart: the feed may have already seen `done` before
-        // this request resolved, firing onDone against the pendingCompletion ref before it was set.
-        const snap = await getProgress(turn);
-        if (snap.done) handleTurnFinished();
+        void finishPendingTurn(turn, sessionId, false);
         return;
       }
       setPage(res.page);
@@ -830,7 +815,7 @@ function App() {
     if (running) {
       return (
         <div className="shell shell-centered">
-          <ActivityFeed turnId={turnId} active={running} onDone={handleTurnFinished} />
+          <ActivityFeed turnId={turnId} active={running} />
         </div>
       );
     }
@@ -917,7 +902,7 @@ function App() {
             is nothing worth reading underneath, and the one thing the learner needs is to see it is
             still going. */}
         {running ? (
-          <ActivityFeed turnId={turnId} active={running} title="Working on it" onDone={handleTurnFinished} />
+          <ActivityFeed turnId={turnId} active={running} title="Working on it" />
         ) : (
           <PageRenderer page={page} onAction={handleAction} submitting={busy} index={exerciseIndex} />
         )}
