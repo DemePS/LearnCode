@@ -94,6 +94,14 @@ def decrypt_token(blob: str | None) -> str | None:
         return None
 
 
+def _clear_token(row: "db.User") -> None:
+    """Wipe every stored GitHub credential on this row (not committed -- the caller owns the session,
+    since both call sites already have other changes or none to make in the same transaction)."""
+    row.token_encrypted = None
+    row.refresh_token_encrypted = None
+    row.token_expires_at = None
+
+
 def _refresh_access_token(user_id: int) -> str | None:
     """Exchanges this user's stored refresh token for a new access token and persists the result,
     returning the new plaintext access token.
@@ -129,9 +137,7 @@ def _refresh_access_token(user_id: int) -> str | None:
             body = {}
         new_token = body.get("access_token")
         if not new_token:
-            row.token_encrypted = None
-            row.refresh_token_encrypted = None
-            row.token_expires_at = None
+            _clear_token(row)
             s.commit()
             return None
         row.token_encrypted = encrypt_token(new_token)
@@ -197,26 +203,36 @@ class User:
         self.avatar_url = row.avatar_url
         self.is_admin = row.is_admin
 
-    def token(self, *, force_refresh: bool = False) -> str | None:
+    def token(self) -> str | None:
         """The plaintext GitHub token to send right now. Refreshes first if `token_expires_at` is set
         and close to (or past) expiry -- only accounts whose OAuth App has expiring tokens turned on
         ever have that set at all, so a classic, non-expiring token is returned exactly as stored,
         with no extra request. A 2-minute margin so a turn that reads this and then spends minutes
-        calling GitHub never crosses the real expiry mid-turn.
-
-        `force_refresh=True` refreshes even when `token_expires_at` says there is time left -- used
-        when a GitHub call came back 401 despite that, which only happens when GitHub revoked the
-        token early for a reason `token_expires_at` cannot see. Still a no-op without an expiring
-        token to refresh in the first place: a classic token that was revoked cannot be repaired by
-        asking GitHub for a new one, only by signing in again."""
+        calling GitHub never crosses the real expiry mid-turn."""
         expires_at = self._row.token_expires_at
         if expires_at is not None and expires_at.tzinfo is None:
             expires_at = expires_at.replace(tzinfo=timezone.utc)
-        if expires_at is not None and (
-            force_refresh or expires_at <= datetime.now(timezone.utc) + timedelta(minutes=2)
-        ):
+        if expires_at is not None and expires_at <= datetime.now(timezone.utc) + timedelta(minutes=2):
             return _refresh_access_token(self._row.id)
         return decrypt_token(self._row.token_encrypted)
+
+    def refresh_or_clear(self) -> str | None:
+        """Called mid-turn, from github_lookup's refresh_token tool, after a GitHub call came back 401
+        despite token() handing it a token that looked fine. Unlike token()'s own proactive refresh,
+        this is never a no-op: an expiring token is refreshed (GitHub revoked it early, for a reason
+        `token_expires_at` could not see); a classic, non-expiring token has nothing to refresh, so it
+        is wiped outright -- a 401 is proof enough that it is dead, and only signing in again can fix
+        that. Either way, the result is persisted (see _refresh_access_token and _clear_token) and
+        reused: this account starts its *next* turn from the same outcome, not from the same doomed
+        token read back out of the database."""
+        if self._row.token_expires_at is not None:
+            return _refresh_access_token(self._row.id)
+        with db.session_scope() as s:
+            row = s.get(db.User, self._row.id)
+            if row is not None:
+                _clear_token(row)
+                s.commit()
+        return None
 
 
 def _local_user() -> db.User:

@@ -5,6 +5,7 @@ import {
   continueTemplate,
   getExercise,
   getMe,
+  getProgress,
   getRoadmap,
   getSession,
   getTemplateExercise,
@@ -444,6 +445,13 @@ function App() {
         // saved (see _run_turn_in_background), so there is no race left to dodge by going through the
         // project list instead.
         pendingCompletion.current = () => finishPendingTurn(res.session_id, true);
+        // ActivityFeed started polling `turn` the instant it mounted, well before this request
+        // resolved -- if the background work finished in that window, its poll already saw `done`
+        // and fired onDone against a still-null pendingCompletion (a silent no-op, since it set the
+        // ref above only just now). Check once more right here so that race can't leave the feed
+        // stuck forever waiting for an onDone that already happened.
+        const snap = await getProgress(turn);
+        if (snap.done) handleTurnFinished();
         return;
       }
       applyPage(res.session_id, res.page, true);
@@ -473,6 +481,10 @@ function App() {
       if (isPending(res)) {
         pending = true;
         pendingCompletion.current = () => finishPendingTurn(sessionId, false);
+        // See the matching comment in handleStart: the feed may have already seen `done` before
+        // this request resolved, firing onDone against the pendingCompletion ref before it was set.
+        const snap = await getProgress(turn);
+        if (snap.done) handleTurnFinished();
         return;
       }
       setPage(res.page);

@@ -428,11 +428,11 @@ def test_a_non_expiring_token_is_never_refreshed(app_module, github, monkeypatch
         assert auth.User(row).token() == TOKEN
 
 
-def test_force_refresh_refreshes_even_with_time_left(app_module, github, monkeypatch):
-    """A GitHub tool asking for refresh_token=True must get a genuinely new token even though
-    token_expires_at says there is plenty of time left -- that is the whole point: GitHub revoked it
-    early for a reason token_expires_at cannot see, so force_refresh=True must not be a no-op just
-    because the stored expiry looks fine."""
+def test_refresh_or_clear_refreshes_even_with_time_left(app_module, github, monkeypatch):
+    """refresh_or_clear() -- called from github_lookup's refresh_token tool after a 401 -- must get a
+    genuinely new token even though token_expires_at says there is plenty of time left -- that is the
+    whole point: GitHub revoked it early for a reason token_expires_at cannot see, so this must not be
+    a no-op just because the stored expiry looks fine."""
     github.answers["oauth"] = httpx.Response(
         200, json={"access_token": TOKEN, "refresh_token": "old-refresh", "expires_in": 28800}
     )
@@ -457,21 +457,32 @@ def test_force_refresh_refreshes_even_with_time_left(app_module, github, monkeyp
 
     with db.session_scope() as s:
         row = s.scalar(select(db.User).where(db.User.github_id == PROFILE["id"]))
-        assert auth.User(row).token(force_refresh=True) == "forced-token"
+        assert auth.User(row).refresh_or_clear() == "forced-token"
     assert len(refresh_calls) == 1
 
+    # Persisted, not just handed back once: the next read of this account sees the new token too.
+    with db.session_scope() as s:
+        row = s.scalar(select(db.User).where(db.User.github_id == PROFILE["id"]))
+        assert auth.User(row).token() == "forced-token"
 
-def test_force_refresh_is_a_no_op_without_an_expiring_token(app_module, github, monkeypatch):
-    """A classic, non-expiring token has nothing to refresh -- force_refresh=True must not call
-    GitHub, and must not clear the only token the account has."""
+
+def test_refresh_or_clear_wipes_a_classic_token_with_nothing_to_refresh(app_module, github, monkeypatch):
+    """A classic, non-expiring token has no refresh token to use -- refresh_or_clear() must not call
+    GitHub, and a 401 is proof enough that it is dead: it wipes it outright, persisted, so neither this
+    turn nor the next keeps reading the same doomed token back out of the database."""
     with TestClient(app_module.app) as client:
         sign_in(client, github)
 
     def fail(*a, **k):
-        raise AssertionError("force_refresh=True must not call GitHub when there is no refresh token")
+        raise AssertionError("refresh_or_clear() must not call GitHub when there is no refresh token")
 
     monkeypatch.setattr(auth.httpx, "post", fail)
 
     with db.session_scope() as s:
         row = s.scalar(select(db.User).where(db.User.github_id == PROFILE["id"]))
-        assert auth.User(row).token(force_refresh=True) == TOKEN
+        assert auth.User(row).refresh_or_clear() is None
+
+    with db.session_scope() as s:
+        row = s.scalar(select(db.User).where(db.User.github_id == PROFILE["id"]))
+        assert row.token_encrypted is None
+        assert auth.User(row).token() is None

@@ -193,62 +193,85 @@ def test_a_rejected_token_tells_the_model_to_stop(monkeypatch):
     with pytest.raises(ToolError) as excinfo:
         gh.tool_get_repo("alice/thing")
     message = str(excinfo.value)
-    assert "401" in message and "Stop searching" in message
+    assert "401" in message and "stop searching" in message.lower()
 
 
-def test_a_first_401_tells_the_model_to_retry_with_refresh_token(monkeypatch):
-    """The first 401 should not immediately send the learner away: it should invite exactly one retry
-    with refresh_token=true before giving up."""
+def test_a_401_tells_the_model_to_call_refresh_token_then_retry(monkeypatch):
+    """A 401 must point the model at the dedicated refresh_token tool, then retrying the same call --
+    never a flag on the call itself."""
     monkeypatch.setattr(gh.httpx, "get",
                         lambda url, **kw: httpx.Response(401, json={"message": "Bad credentials"}))
     with pytest.raises(ToolError) as excinfo:
         gh.tool_search_repos("anything")
     message = str(excinfo.value)
-    assert "refresh_token=true" in message
+    assert "refresh_token" in message
     assert "sign in" in message
 
 
-def test_refresh_token_forces_a_fresh_token_before_the_call(requests_seen):
-    """refresh_token=True must obtain a new token via the turn's refresher *before* the request is
-    made, and that new token -- not the one use_token was opened with -- is what gets sent."""
+def test_refresh_token_tool_obtains_and_uses_a_fresh_token(requests_seen):
+    """The refresh_token tool must obtain a new token via the turn's refresher, and that new token --
+    not the one use_token was opened with -- is what the *next* call sends, with no flag needed."""
     with gh.use_token("stale-token", refresh=lambda: "fresh-token"):
-        gh.tool_search_repos("anything", refresh_token=True)
+        report = gh.tool_refresh_token()
+        gh.tool_search_repos("anything")
+    assert "fresh" in report.lower() or "retry" in report.lower()
     assert requests_seen[0].headers["authorization"] == "Bearer fresh-token"
 
 
-def test_refresh_token_false_never_calls_the_refresher(requests_seen):
-    """The common case: refresh_token=False must not touch the refresher at all, even when one is
-    configured, or every ordinary call would pay for a GitHub round trip it never asked for."""
+def test_an_ordinary_call_never_touches_the_refresher(requests_seen):
+    """The common case: a plain search/readme call must never invoke the refresher on its own -- only
+    the dedicated refresh_token tool does, and only when the model calls it."""
     def boom():
-        raise AssertionError("the refresher must not be called when refresh_token=False")
+        raise AssertionError("an ordinary call must not touch the refresher")
 
     with gh.use_token("stale-token", refresh=boom):
-        gh.tool_search_repos("anything", refresh_token=False)
+        gh.tool_search_repos("anything")
     assert requests_seen[0].headers["authorization"] == "Bearer stale-token"
 
 
-def test_refresh_token_without_a_refresher_still_tries_the_call(requests_seen, monkeypatch):
-    """An anonymous turn (no signed-in learner, so no refresher) asking for refresh_token=True must
-    not be refused outright -- it just has nothing to refresh, and the call still goes through."""
+def test_refresh_token_tool_without_a_refresher_reports_nothing_to_refresh(monkeypatch):
+    """An anonymous turn (no signed-in learner, so no refresher) calling refresh_token must not be
+    refused outright -- it just has nothing to refresh, and says so rather than erroring."""
+    with gh.use_token(None):
+        report = gh.tool_refresh_token()
+    assert "no" in report.lower()
+
+
+def test_refresh_token_tool_whose_refresher_fails_also_reports_nothing_to_refresh(requests_seen):
+    """A refresher that cannot produce a new token (GitHub refused it too) is reported the same way as
+    having none at all -- the tool does not distinguish why, since either way there is nothing to
+    retry with."""
+    with gh.use_token("dead-token", refresh=lambda: None):
+        report = gh.tool_refresh_token()
+    assert "no" in report.lower()
+
+
+def test_a_401_drops_the_dead_token_for_the_rest_of_the_turn(monkeypatch):
+    """A learner's token that comes back 401 must not be resent on the turn's next call -- otherwise a
+    model that tries a *different* query instead of actually stopping (see the 401 message) just burns
+    the whole search budget on guaranteed failures, when the OAuth app's own credentials could have
+    answered instead. The first 401 clears it; no retry needed to prove it is dead."""
+    calls = []
+
+    def handler(url, **kw):
+        calls.append(kw["headers"].get("Authorization"))
+        if len(calls) == 1:
+            return httpx.Response(401, json={"message": "Bad credentials"})
+        return httpx.Response(200, json={"total_count": 0, "items": []})
+
+    monkeypatch.setattr(gh.httpx, "get", handler)
     monkeypatch.delenv("GITHUB_TOKEN", raising=False)
     monkeypatch.delenv("GH_TOKEN", raising=False)
-    with gh.use_token(None):
-        gh.tool_search_repos("anything", refresh_token=True)
-    assert "authorization" not in requests_seen[0].headers
+    monkeypatch.setenv("GITHUB_CLIENT_ID", "app-id")
+    monkeypatch.setenv("GITHUB_CLIENT_SECRET", "app-secret")
+    with gh.use_token("dead-token"):
+        with pytest.raises(ToolError):
+            gh.tool_search_repos("first query")
+        gh.tool_search_repos("second query")
+    assert calls[0] == "Bearer dead-token"
+    import base64
 
-
-def test_a_401_after_refresh_token_tells_the_model_to_stop_for_good(monkeypatch):
-    """Once the model has already retried with refresh_token=true and GitHub still says no, the
-    message must stop inviting another retry and tell the model the learner needs to reconnect."""
-    monkeypatch.setattr(gh.httpx, "get",
-                        lambda url, **kw: httpx.Response(401, json={"message": "Bad credentials"}))
-    with gh.use_token("token", refresh=lambda: "new-token"):
-        with pytest.raises(ToolError) as excinfo:
-            gh.tool_search_repos("anything", refresh_token=True)
-    message = str(excinfo.value)
-    assert "Stop searching" in message
-    assert "sign in" in message
-    assert "refresh_token=true" not in message
+    assert calls[1] == "Basic " + base64.b64encode(b"app-id:app-secret").decode()
 
 
 def test_a_spent_rate_limit_is_explained(monkeypatch):
