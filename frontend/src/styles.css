@@ -564,16 +564,18 @@ main {
   box-shadow: 0 8px 24px rgba(91, 140, 255, 0.35);
 }
 
-/* .signin.intro .btn (specificity 0,3,0) turns every button in the intro card into a full-width
-   gradient CTA -- wrong for "New here? ..." which must read as a quiet secondary link, not a second
-   CTA stacked flush under "Sign in with GitHub". Needs .signin.intro repeated to outrank it, not
-   just match it, since .btn-link alone is only one class. */
-.signin.intro .btn-link {
-  display: inline;
-  width: auto;
-  background: none;
-  font-weight: 400;
-  margin-top: 12px;
+/* The examples CTA: a real secondary button (full-width, like "Sign in with GitHub"), just softer --
+   a light accent-tinted fill instead of the solid gradient, so it reads as a clear second action
+   rather than competing with the primary one. */
+.btn-soft {
+  background: rgba(91, 140, 255, 0.14);
+  color: var(--text);
+  font-weight: 600;
+  border: 1px solid rgba(91, 140, 255, 0.35);
+}
+
+.btn-soft:hover {
+  background: rgba(91, 140, 255, 0.22);
 }
 
 @keyframes intro-card-in {

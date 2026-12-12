@@ -114,11 +114,6 @@ function App() {
   // app) are decided from it, so nothing else may render before it resolves.
   const [me, setMe] = useState<Me | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
-  // Whether the pre-sign-in screen is showing the examples browser instead of the sign-in pitch --
-  // its own screen, reached from "New here? See some examples first »", not content embedded inside
-  // the landing page itself. Not persisted: it's a free look, not state worth remembering between
-  // visits.
-  const [showExamples, setShowExamples] = useState(false);
   // The two reference templates (see backend/app/templates.py), fetched once the examples screen is
   // first shown -- null means "not fetched yet", [] means "fetched, server has none ready".
   const [exampleTemplates, setExampleTemplates] = useState<TemplateSummary[] | null>(null);
@@ -156,6 +151,12 @@ function App() {
   const [route, setRoute] = useState<Route>(() => routeForPath(window.location.pathname));
   const showProjects = route.screen === "projects";
   const showAdmin = route.screen === "admin";
+  // Whether the pre-sign-in screen is showing the examples browser instead of the sign-in pitch --
+  // its own screen, reached from "New here? See some examples first »", not content embedded inside
+  // the landing page itself. It has a URL (/examples), as every screen does, so a direct link or a
+  // reload lands on it instead of bouncing back to the sign-in pitch; the sub-state below (which
+  // template, which exercise is open) is still a free look and is not itself persisted.
+  const showExamples = route.screen === "examples";
   // The roadmap's exercises, kept as the learner moves. Derived from `page` in one place rather than at
   // every setPage, because the pages that need it most (an exercise page) are the ones that carry no
   // roadmap: it is what lets the "move on" button's own open_action read as "Exercise 6: ..." there.
@@ -338,7 +339,12 @@ function App() {
     function onPop() {
       const next = routeForPath(window.location.pathname);
       setRoute(next);
-      if (next.screen !== "projects" && next.screen !== "objective" && next.screen !== "admin") {
+      if (
+        next.screen !== "projects" &&
+        next.screen !== "objective" &&
+        next.screen !== "admin" &&
+        next.screen !== "examples"
+      ) {
         void openFromRoute(next);
       }
     }
@@ -350,7 +356,13 @@ function App() {
   /** Open whatever a route names, reading pages from the database. No turn: every route into a
    * project is a GET, which is the point of the per-screen paths. */
   async function openFromRoute(next: Route) {
-    if (next.screen === "objective" || next.screen === "projects" || next.screen === "admin") return;
+    if (
+      next.screen === "objective" ||
+      next.screen === "projects" ||
+      next.screen === "admin" ||
+      next.screen === "examples"
+    )
+      return;
     setResuming(true);
     setError(null);
     try {
@@ -571,7 +583,13 @@ function App() {
           <header className="topbar">
             <span className="brand">LearnCode</span>
             <div className="topbar-actions">
-              <button className="btn btn-link" onClick={() => setShowExamples(false)}>
+              <button
+                className="btn btn-link"
+                onClick={() => {
+                  navigate({ screen: "objective" });
+                  setRoute({ screen: "objective" });
+                }}
+              >
                 ← Back to sign in
               </button>
             </div>
@@ -707,7 +725,7 @@ function App() {
         <div className="signin intro">
           <h1>LearnCode</h1>
           <p className="intro-tagline">Save yourself from tutorial hell.</p>
-          <p>Here's how it works, before you sign in:</p>
+          <p>Here's how it works:</p>
           <ul className="intro-steps">
             {INTRO_STEPS.map((step) => (
               <li key={step.title}>
@@ -719,8 +737,15 @@ function App() {
             ))}
           </ul>
           <a className="btn btn-primary" href={GITHUB_LOGIN_URL}>Sign in with GitHub</a>
-          <button type="button" className="btn btn-link" onClick={() => setShowExamples(true)}>
-            New here? See some examples first »
+          <button
+            type="button"
+            className="btn btn-soft"
+            onClick={() => {
+              navigate({ screen: "examples" });
+              setRoute({ screen: "examples" });
+            }}
+          >
+            See some examples first
           </button>
         </div>
       </div>

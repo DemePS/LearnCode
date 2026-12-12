@@ -8,6 +8,7 @@
 
 export type Route =
   | { screen: "objective" }
+  | { screen: "examples" }
   | { screen: "projects" }
   | { screen: "project"; sessionId: string }
   | { screen: "roadmap"; sessionId: string }
@@ -23,6 +24,8 @@ export function pathForRoute(route: Route): string {
   switch (route.screen) {
     case "objective":
       return "/";
+    case "examples":
+      return "/examples";
     case "projects":
       return BASE;
     case "project":
@@ -41,6 +44,7 @@ export function pathForRoute(route: Route): string {
 export function routeForPath(pathname: string): Route {
   if (STATIC_PREFIXES.some((p) => pathname.startsWith(p))) return { screen: "objective" };
   if (pathname.replace(/\/+$/, "") === "/admin") return { screen: "admin" };
+  if (pathname.replace(/\/+$/, "") === "/examples") return { screen: "examples" };
   const parts = pathname.replace(/\/+$/, "").split("/").filter(Boolean);
   if (parts[0] !== "projects") return { screen: "objective" };
   if (parts.length === 1) return { screen: "projects" };
