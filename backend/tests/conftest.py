@@ -56,6 +56,8 @@ def gh(data_dir, monkeypatch):
 
     monkeypatch.delenv("GITHUB_TOKEN", raising=False)
     monkeypatch.delenv("GH_TOKEN", raising=False)
+    monkeypatch.delenv("GITHUB_CLIENT_ID", raising=False)
+    monkeypatch.delenv("GITHUB_CLIENT_SECRET", raising=False)
     github_lookup.reset_turn_budget()
     github_lookup.reset_readme_budget()
     yield github_lookup

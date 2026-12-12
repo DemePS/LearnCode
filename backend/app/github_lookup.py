@@ -17,6 +17,7 @@ requests per hour per IP; a signed-in learner's own token raises that to 5,000/h
 which is why the token travels in a ContextVar rather than the environment -- see use_token.
 """
 
+import base64
 import json
 import os
 import re
@@ -160,13 +161,26 @@ def _headers(accept: str | None = None) -> dict:
 
     A token raises the limit from 60 to 5,000 requests an hour, which matters as soon as more than a
     couple of learners share an IP. Read-only access to public repositories needs no scopes at all.
-    The ContextVar wins over the environment so a learner's own budget is what their turn spends."""
+    The ContextVar wins over the environment so a learner's own budget is what their turn spends.
+
+    With no per-learner or operator token at all (anonymous turn, or a signed-in learner whose GitHub
+    credentials are dead and unrefreshable -- see auth.User.token()), falls back to the OAuth app's own
+    client_id/client_secret as HTTP Basic Auth: GitHub raises the *unauthenticated* rate limit from 60
+    to 5,000 requests an hour for requests carrying those, with no extra secret to manage since both
+    already exist for the login flow (see auth.py). Still genuinely unauthenticated -- this reads only
+    public data, same as no token at all, just at the higher shared limit."""
     headers = dict(_HEADERS)
     if accept:
         headers["Accept"] = accept
     token = _token.get() or os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
     if token:
         headers["Authorization"] = f"Bearer {token}"
+    else:
+        client_id = os.environ.get("GITHUB_CLIENT_ID")
+        client_secret = os.environ.get("GITHUB_CLIENT_SECRET")
+        if client_id and client_secret:
+            basic = base64.b64encode(f"{client_id}:{client_secret}".encode()).decode()
+            headers["Authorization"] = f"Basic {basic}"
     return headers
 
 
