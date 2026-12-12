@@ -418,6 +418,22 @@ function App() {
     }
   }
 
+  /** Same as finishPendingTurn, but for the turn that designs the roadmap: fetched through
+   * getRoadmap (store.roadmap_page), which looks for the "roadmap" block itself, rather than
+   * getSession's latest_page -- the roadmap keeps its own open_action (see _split_exercises), so
+   * latest_page's "newest page" would otherwise be routed as an exercise by routeForPage, which
+   * checks open_action before the roadmap block. */
+  async function finishPendingRoadmap(id: string, replace: boolean) {
+    try {
+      const res = await getRoadmap(id);
+      applyPage(id, res.page, replace);
+    } catch (err) {
+      setError(messageFor(err));
+    } finally {
+      setRunning(false);
+    }
+  }
+
   /** Wired to both ActivityFeed instances' onDone: takes whatever handleStart/handleAction left in
    * `pendingCompletion` and runs it, exactly once. A no-op when the turn that just finished never
    * went through the pending branch in the first place (the far more common case). */
@@ -446,7 +462,7 @@ function App() {
         // page directly at that point: progress.py only marks a turn done after its page is actually
         // saved (see _run_turn_in_background), so there is no race left to dodge by going through the
         // project list instead.
-        pendingCompletion.current = () => finishPendingTurn(res.session_id, true);
+        pendingCompletion.current = () => finishPendingRoadmap(res.session_id, true);
         // ActivityFeed started polling `turn` the instant it mounted, well before this request
         // resolved -- if the background work finished in that window, its poll already saw `done`
         // and fired onDone against a still-null pendingCompletion (a silent no-op, since it set the
