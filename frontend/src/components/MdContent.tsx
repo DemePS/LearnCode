@@ -10,7 +10,9 @@ function CodeBlock({ children, ...props }: ComponentPropsWithoutRef<"pre">) {
   const [copied, setCopied] = useState(false);
 
   function handleCopy() {
-    const text = ref.current?.textContent ?? "";
+    // textContent on the <pre> itself would also pick up the button's own label ("Copy"/"Copied"),
+    // since the button lives inside it -- read the <code> child's text instead.
+    const text = ref.current?.querySelector("code")?.textContent ?? ref.current?.textContent ?? "";
     navigator.clipboard?.writeText(text).then(
       () => {
         setCopied(true);
