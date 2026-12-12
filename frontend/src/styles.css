@@ -359,8 +359,7 @@ main {
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  width: 100%;
-  text-align: center;
+  width: fit-content;
 }
 
 .signin.intro p {
@@ -555,7 +554,6 @@ main {
 .signin.intro .btn {
   display: block;
   width: 100%;
-  text-align: center;
   background: linear-gradient(90deg, var(--accent), #a855f7);
   font-weight: 600;
   transition: transform 0.15s ease, box-shadow 0.15s ease;
