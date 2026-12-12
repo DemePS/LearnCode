@@ -404,34 +404,19 @@ function App() {
   }
 
   /** What runs once a turn that answered with a TurnPending marker (see api.ts) actually finishes --
-   * called from ActivityFeed's onDone, by way of `pendingCompletion` (see its declaration above). By
-   * then the backgrounded turn has persisted its page (routes.py's _run_turn_in_background only marks
-   * progress done after that save), so this plain refetch is guaranteed to find it. */
-  async function finishPendingTurn(id: string, replace: boolean) {
-    try {
-      const res = await getSession(id);
-      applyPage(id, res.page, replace);
-    } catch (err) {
-      setError(messageFor(err));
-    } finally {
-      setRunning(false);
-    }
-  }
-
-  /** Same as finishPendingTurn, but for the turn that designs the roadmap: fetched through
-   * getRoadmap (store.roadmap_page), which looks for the "roadmap" block itself, rather than
-   * getSession's latest_page -- the roadmap keeps its own open_action (see _split_exercises), so
-   * latest_page's "newest page" would otherwise be routed as an exercise by routeForPage, which
-   * checks open_action before the roadmap block. */
-  async function finishPendingRoadmap(id: string, replace: boolean) {
-    try {
-      const res = await getRoadmap(id);
-      applyPage(id, res.page, replace);
-    } catch (err) {
-      setError(messageFor(err));
-    } finally {
-      setRunning(false);
-    }
+   * called from ActivityFeed's onDone, by way of `pendingCompletion` (see its declaration above).
+   * Lands on the project list rather than refetching the page it just finished and routing by its
+   * shape (routeForPage): that classification has repeatedly misrouted a freshly finished page (the
+   * roadmap carries its own open_action too, see _split_exercises), and the project list always
+   * exists and needs no classification at all. Opening the project from there goes through the
+   * ordinary, non-racy page fetch instead of this one. */
+  function finishPendingTurn(id: string) {
+    localStorage.setItem(SESSION_STORAGE_KEY, id);
+    setSessionId(id);
+    setPage(null);
+    navigate({ screen: "projects" }, true);
+    setRoute({ screen: "projects" });
+    setRunning(false);
   }
 
   /** Wired to both ActivityFeed instances' onDone: takes whatever handleStart/handleAction left in
@@ -458,11 +443,8 @@ function App() {
       const res = await startSession(obj, turn);
       if (isPending(res)) {
         // Still running in the background -- ActivityFeed's own poll (already watching `turn`) is
-        // what notices it finished; this only says what to do once it does. Safe to fetch the new
-        // page directly at that point: progress.py only marks a turn done after its page is actually
-        // saved (see _run_turn_in_background), so there is no race left to dodge by going through the
-        // project list instead.
-        pendingCompletion.current = () => finishPendingRoadmap(res.session_id, true);
+        // what notices it finished; this only says what to do once it does (see finishPendingTurn).
+        pendingCompletion.current = () => finishPendingTurn(res.session_id);
         // ActivityFeed started polling `turn` the instant it mounted, well before this request
         // resolved -- if the background work finished in that window, its poll already saw `done`
         // and fired onDone against a still-null pendingCompletion (a silent no-op, since it set the
@@ -498,7 +480,7 @@ function App() {
       const res = await sendAction(sessionId, action, payload, turn);
       if (isPending(res)) {
         pending = true;
-        pendingCompletion.current = () => finishPendingTurn(sessionId, false);
+        pendingCompletion.current = () => finishPendingTurn(sessionId);
         // See the matching comment in handleStart: the feed may have already seen `done` before
         // this request resolved, firing onDone against the pendingCompletion ref before it was set.
         const snap = await getProgress(turn);
