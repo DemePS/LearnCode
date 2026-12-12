@@ -40,9 +40,11 @@ from .page_schema import RETRY_ACTION
 from .github_lookup import (
     README_SCHEMA as _README_SCHEMA,
     SEARCH_SCHEMA as _SEARCH_REPOS_SCHEMA,
+    _REFRESH_TOKEN_SCHEMA,
     reset_turn_budget,
     reset_readme_budget,
     tool_read_readme,
+    tool_refresh_token,
     tool_search_repos,
 )
 from .repo_cleanup import SCHEMA as _DELETE_CLONE_SCHEMA, tool_delete_clone
@@ -132,6 +134,7 @@ def tool_read_project(what: str, open_action: str = "") -> str:
 # is seedagent's own.
 register_tool(_SEARCH_REPOS_SCHEMA, tool_search_repos)
 register_tool(_README_SCHEMA, tool_read_readme)
+register_tool(_REFRESH_TOKEN_SCHEMA, tool_refresh_token)
 register_tool(_DELETE_CLONE_SCHEMA, tool_delete_clone)
 register_tool(_REPO_LOG_SCHEMA, tool_repo_log)
 register_tool(_VALIDATE_ROADMAP_SCHEMA, tool_validate_json_roadmap)
@@ -166,6 +169,7 @@ register_tool(_READ_PROJECT_SCHEMA, tool_read_project)
 INSTRUCTOR_TOOLS = (
     "search_repos",
     "read_readme",
+    "refresh_token",
     "web_search",
     "web_open",
     "web_click",

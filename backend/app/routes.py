@@ -345,7 +345,7 @@ async def act(
                 )
                 result = agent.run_turn(workspace, message, False, turn_id, user.token(), True,
                                         "Thinking about your objective",
-                                        github_refresh=lambda: user.token(force_refresh=True))
+                                        github_refresh=lambda: user.refresh_or_clear())
                 if result.exercises:
                     store.save_pages(session_id, list(result.exercises.values()), list(result.exercises))
                 store.save_page(session_id, result.page, turn_id)
@@ -369,7 +369,7 @@ async def act(
                 "Continue the experience and return the next page JSON."
             )
             result = agent.run_turn(workspace, message, True, turn_id, user.token(), False, opening,
-                                    github_refresh=lambda: user.token(force_refresh=True))
+                                    github_refresh=lambda: user.refresh_or_clear())
             # Saved under RETRY_ACTION, not retry_action: this is a retry's own result, and must stay
             # skippable (never answered from storage) like every other retry attempt.
             store.save_page(session_id, result.page, action)
@@ -390,7 +390,7 @@ async def act(
             "Continue the experience and return the next page JSON."
         )
         result = agent.run_turn(workspace, message, True, turn_id, user.token(), False, opening,
-                                github_refresh=lambda: user.token(force_refresh=True))
+                                github_refresh=lambda: user.refresh_or_clear())
         # The action id is stored with the page: it is what lets a later "show me this screen again"
         # be a database read rather than a re-run of the turn that produced it. The payload is stored
         # too, so a later retry of *this* action (if it fails) can resend it -- see
@@ -463,7 +463,7 @@ async def ask(session_id: str, body: AskRequest, user: User = Depends(current_us
         # it goes inside the threadpool call too, not evaluated here on the event loop.
         answer = await run_in_threadpool(
             lambda: agent.ask(workspace, question, body.context, user.token(),
-                              github_refresh=lambda: user.token(force_refresh=True))
+                              github_refresh=lambda: user.refresh_or_clear())
         )
     finally:
         lock.release()
