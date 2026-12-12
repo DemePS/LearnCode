@@ -360,6 +360,17 @@ main {
   background-clip: text;
   color: transparent;
   width: fit-content;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+/* The intro card reads left-aligned (see the comment on .signin.intro above), but the title and the
+ * sign-in button are the two things meant to draw the eye, so they're centered against that
+ * left-aligned body rather than following it. */
+.signin.intro .btn-primary {
+  display: block;
+  width: fit-content;
+  margin: 0 auto;
 }
 
 .signin.intro p {
