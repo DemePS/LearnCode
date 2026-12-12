@@ -143,10 +143,12 @@ def test_each_turn_sends_its_own_token(requests_seen):
 
 
 def test_no_token_means_no_authorization_header(requests_seen, monkeypatch):
-    """The default: anonymous, shared with everything else on the IP, and that is deliberate -- an
-    operator's personal token on a public server would be a liability, not a feature."""
+    """With nothing configured at all (no learner, no operator token, no OAuth app credentials):
+    genuinely anonymous, shared with everything else on the IP."""
     monkeypatch.delenv("GITHUB_TOKEN", raising=False)
     monkeypatch.delenv("GH_TOKEN", raising=False)
+    monkeypatch.delenv("GITHUB_CLIENT_ID", raising=False)
+    monkeypatch.delenv("GITHUB_CLIENT_SECRET", raising=False)
     with gh.use_token(None):
         gh.tool_search_repos("anything")
     assert "authorization" not in requests_seen[0].headers
@@ -157,6 +159,31 @@ def test_the_operator_token_is_the_fallback(requests_seen, monkeypatch):
     with gh.use_token(None):
         gh.tool_search_repos("anything")
     assert requests_seen[0].headers["authorization"] == "Bearer operator-token"
+
+
+def test_the_oauth_apps_own_credentials_are_the_last_fallback(requests_seen, monkeypatch):
+    """With no learner or operator token at all, the OAuth app's own client_id/client_secret (already
+    configured for login -- no new secret) raise the shared anonymous limit from 60 to 5,000/hour, as
+    HTTP Basic Auth. This is still a read of public data only, same as true anonymous."""
+    import base64
+
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    monkeypatch.delenv("GH_TOKEN", raising=False)
+    monkeypatch.setenv("GITHUB_CLIENT_ID", "app-id")
+    monkeypatch.setenv("GITHUB_CLIENT_SECRET", "app-secret")
+    with gh.use_token(None):
+        gh.tool_search_repos("anything")
+    expected = "Basic " + base64.b64encode(b"app-id:app-secret").decode()
+    assert requests_seen[0].headers["authorization"] == expected
+
+
+def test_a_learner_or_operator_token_wins_over_the_oauth_app_credentials(requests_seen, monkeypatch):
+    """The app's own credentials are the last resort, not a preference over a real token."""
+    monkeypatch.setenv("GITHUB_CLIENT_ID", "app-id")
+    monkeypatch.setenv("GITHUB_CLIENT_SECRET", "app-secret")
+    with gh.use_token("learner-token"):
+        gh.tool_search_repos("anything")
+    assert requests_seen[0].headers["authorization"] == "Bearer learner-token"
 
 
 def test_a_rejected_token_tells_the_model_to_stop(monkeypatch):

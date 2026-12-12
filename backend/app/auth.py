@@ -36,7 +36,7 @@ GITHUB_USER_URL = "https://api.github.com/user"
 
 COOKIE_NAME = "learncode_session"
 STATE_COOKIE_NAME = "learncode_oauth_state"
-SESSION_DAYS = 30
+SESSION_DAYS = 1
 
 # An anonymous visitor's identity, set by app/templates.py the moment they click "Continue with this
 # roadmap" (never just for browsing) -- long-lived like the real session cookie, not httpOnly-only by
