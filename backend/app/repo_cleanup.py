@@ -69,6 +69,24 @@ def _force_remove(func, path, _exc):
         pass
 
 
+def cleanup_clones(workspace: Path) -> None:
+    """Remove every cloned repository still inside this workspace, whether or not the agent called
+    delete_clone on it itself. Called once a turn ends (see routes.py's _run_turn_in_background),
+    regardless of how it ended: by the time any turn is over, whatever it needed from a clone is
+    already in the page/exercises that turn saved, so nothing afterwards needs it on disk, and
+    nothing should rely on a model call it is free to forget. A clone is any directory with a .git
+    entry at its top level -- the same test tool_delete_clone itself uses -- found anywhere under
+    `workspace`, not only at its top level (clone_repo's destination can be a path like
+    'repos/fastapi')."""
+    if not workspace.exists():
+        return
+    for root, dirs, _files in os.walk(workspace):
+        root_path = Path(root)
+        if (root_path / ".git").exists():
+            shutil.rmtree(root_path, onerror=_force_remove)
+            dirs[:] = []  # already gone -- os.walk would otherwise try to descend into it
+
+
 SCHEMA = {
     "name": "delete_clone",
     "description": (

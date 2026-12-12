@@ -21,7 +21,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
-from . import agent, progress, store
+from . import agent, progress, repo_cleanup, store
 from .auth import current_user, optional_user
 from .db import LearnSession, User
 from .page_schema import RESERVED_ACTION as SHOW_ROADMAP_ACTION, RETRY_ACTION
@@ -102,13 +102,22 @@ def _run_turn_in_background(
     progress.finish(turn_id) is called here, deliberately after `work` has already persisted its page
     -- not inside agent.run_turn, which no longer calls it itself. A poll that sees the feed marked
     done is this app's whole signal to go refetch the page; calling finish() any earlier would let
-    that refetch race the save and sometimes read whatever page existed before this turn."""
+    that refetch race the save and sometimes read whatever page existed before this turn.
+
+    Also where any clone left in this session's workspace is removed, success or failure, whether or
+    not the agent itself called delete_clone -- see repo_cleanup.cleanup_clones. Before lock.release(),
+    so a new turn for the same session never starts reading a clone this one is mid-way through
+    deleting."""
     try:
         outcome.page = work()
     except Exception as e:  # noqa: BLE001 -- last resort; see this function's own docstring
         _log.exception("turn %s failed in the background", turn_id)
         outcome.error = str(e)
     finally:
+        try:
+            repo_cleanup.cleanup_clones(store.workspace_for_check(session_id))
+        except Exception:  # noqa: BLE001 -- tidying disk space is never a reason to fail the turn
+            _log.exception("turn %s: cleanup of leftover clones failed", turn_id)
         progress.finish(turn_id)
         lock.release()
         outcome.done.set()
