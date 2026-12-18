@@ -161,6 +161,11 @@ register_tool(_READ_PROJECT_SCHEMA, tool_read_project)
 # seedagent behaviour has no person attached and returns "" immediately, which would make the model
 # believe it was never asked anything.
 #
+# load_skill is seedagent's own built-in tool (app/skills/teaching/SKILL.md, copied into the turn's
+# own workspace by _ensure_teaching_skill -- see _agent_session), registered as "teach-as-you-build"
+# (its SKILL.md's own name:, not the folder name): how to explain each step, check understanding, and
+# size exercises, for the roadmap/exercise pages this prompt asks for below.
+#
 # Every tool is offered so a failure is something the model reads and works around, rather than
 # stopping the turn: a failed search, a failed clone or a rate-limited call all come back as a tool
 # result to adapt to. It gets no write_file or edit_file -- the roadmap and the exercises go into the
@@ -185,6 +190,7 @@ INSTRUCTOR_TOOLS = (
     "ask_human",
     "validate_json_roadmap",
     "validate_json_exercises",
+    "load_skill",
 )
 
 # What the floating help widget offers, instead of INSTRUCTOR_TOOLS: a side question is answered in
@@ -212,6 +218,10 @@ markdown prose only, no JSON, nothing about page structure. See "Side questions"
 
 Page shape:
 {"title": str, "subtitle": str (optional), "blocks": [Block, ...]}
+
+Call load_skill(name="teach-as-you-build") before designing the roadmap or writing any exercise --
+how to explain each step, check understanding, size an exercise to the learner's level, and leave
+them a "try it yourself" of their own.
 
 When you are asked to propose the roadmap (the first page of a project), reply with exactly one page
 object as usual: a short markdown intro plus a `roadmap` block. Call validate_json_roadmap on it and
@@ -536,6 +546,7 @@ _TOOL_TEXT = {
     "grep": "Searching the code of",
     "repo_log": "Checking the commit history of",
     "delete_clone": "Tidying up",
+    "load_skill": "Reading its own teaching notes",
 }
 
 
@@ -753,6 +764,23 @@ def _turn_slot(turn_id: str):
         _TURN_SLOTS.release()
 
 
+# This app's own situational teaching guidance (see PAGE_SYSTEM_PROMPT's load_skill pointers), on
+# seedagent's own skills mechanism (seedagent/skills.py) rather than a second, custom one. seedagent
+# discovers a "project" skill from <workspace>/.agent/skills/<name>/SKILL.md -- state.workspace at the
+# time discover_skills() runs (inside session.open_project, right after set_workspace), which is this
+# turn's own workspace, a fresh folder per session (store.workspace_for) that starts without one. So
+# the file is copied in here, every time a session is opened, rather than relying on it already being
+# there or on a process-wide skills folder (AGENT_SKILLS_DIR/PERSONAL_SKILLS): copying on every open is
+# what keeps an existing session's copy in sync whenever this app's own SKILL.md changes.
+_TEACHING_SKILL_SOURCE = Path(__file__).parent / "skills" / "teaching" / "SKILL.md"
+
+
+def _ensure_teaching_skill(workspace: Path) -> None:
+    dest = workspace / ".agent" / "skills" / "teaching" / "SKILL.md"
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_text(_TEACHING_SKILL_SOURCE.read_text(encoding="utf-8"), encoding="utf-8")
+
+
 @contextmanager
 def _agent_session(workspace: Path, ui, tools, resume: bool):
     """Open the seedagent session for one turn and always unbind it afterwards.
@@ -762,6 +790,8 @@ def _agent_session(workspace: Path, ui, tools, resume: bool):
     whatever runs next. Deliberately not state.close_session()'s sibling session.close(): that waits
     on a global memory queue, which would put a shared lock back into a path that exists to avoid one.
     """
+    if "load_skill" in tools:
+        _ensure_teaching_skill(workspace)
     sess = state.Session(workspace)
     session.open_project(workspace, ui=ui, tools=tools,
                          system_prompt=_ESCAPED_PAGE_SYSTEM_PROMPT, resume=resume, session=sess)
