@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { askQuestion } from "../api";
 import { Md } from "./Md";
+import type { Page } from "../types";
 
 interface Exchange {
   question: string;
@@ -10,8 +11,12 @@ interface Exchange {
 
 /** A help bar, docked to the bottom of the screen and present on every page once a session exists.
  * Unlike the normal action/page flow, asking a question never replaces the page on screen -- it
- * answers in its own history, which grows upward above the input row when opened. */
-export function AskAI({ sessionId }: { sessionId: string }) {
+ * answers in its own history, which grows upward above the input row when opened. `page` is whatever
+ * the learner is currently looking at (undefined on the project list): sent as this question's
+ * context so the model knows which exercise it's about, instead of guessing from a resumed
+ * conversation that may be long gone or never wrote this project's exercises at all (see agent.py's
+ * ask()). */
+export function AskAI({ sessionId, page }: { sessionId: string; page?: Page | null }) {
   const [open, setOpen] = useState(false);
   const [question, setQuestion] = useState("");
   const [asking, setAsking] = useState(false);
@@ -24,8 +29,9 @@ export function AskAI({ sessionId }: { sessionId: string }) {
     setQuestion("");
     const exchange: Exchange = { question: text };
     setHistory((h) => [...h, exchange]);
+    const context = page ? { title: page.title, open_action: page.open_action } : {};
     try {
-      const res = await askQuestion(sessionId, text, {});
+      const res = await askQuestion(sessionId, text, context);
       setHistory((h) => h.map((e) => (e === exchange ? { ...e, answer: res.answer } : e)));
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);

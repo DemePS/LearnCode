@@ -932,7 +932,7 @@ function App() {
           <PageRenderer page={page} onAction={handleAction} submitting={busy} index={exerciseIndex} />
         )}
       </main>
-      {!busy && <AskAI sessionId={sessionId} />}
+      {!busy && <AskAI sessionId={sessionId} page={page} />}
     </div>
   );
 }

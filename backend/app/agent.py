@@ -202,9 +202,13 @@ INSTRUCTOR_TOOLS = (
 # concept, an error message, a library's docs -- that is not in the project at all: digging into real
 # documentation often takes more than reading the first search result (following a link, paging
 # through a long doc, backing out of a wrong turn), so web_click/web_back/web_page/web_close are
-# offered alongside web_search/web_open rather than left for the instructor alone.
+# offered alongside web_search/web_open rather than left for the instructor alone. grep is offered too,
+# for whatever is actually still on disk in the session's own workspace (this app's own
+# app/skills/teaching/SKILL.md, copied in by _ensure_teaching_skill, and any repository clone that
+# has not been deleted yet) -- it searches files, not read_project's own JSON, which never touches
+# disk.
 ASK_TOOLS = (
-    "read_project", "web_search", "web_open", "web_click", "web_back", "web_page", "web_close",
+    "read_project", "web_search", "web_open", "web_click", "web_back", "web_page", "web_close", "grep",
 )
 
 PAGE_SYSTEM_PROMPT = """\
@@ -1270,7 +1274,10 @@ def ask(workspace: Path, question: str, context: dict, github_token: str | None 
         "read_project if you need to see their actual roadmap or a specific exercise rather than "
         "guessing from memory.\n\n"
         f"Question: {question}\n\n"
-        f"Context (their current exercise, if any): {json.dumps(context)}"
+        f"Context (what they're currently looking at, if anything): {json.dumps(context)}. If it "
+        "names an open_action, that's the exercise on their screen right now -- call "
+        "read_project(what=\"exercise\", open_action=...) with that id directly rather than listing "
+        "every exercise first to find it."
     )
     ui = CaptureUI(prefix=workspace.name)
     with github_lookup.use_token(github_token, github_refresh), _turn_slot(""), _ask_session(workspace.name):
