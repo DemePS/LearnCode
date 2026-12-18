@@ -12,22 +12,12 @@ worker thread the pool picks -- reload it from disk.
 from __future__ import annotations
 
 import os
-from pathlib import Path
 
 # Set before seedagent is imported: seedagent.logs.attach swaps ONE process-wide log-file handler on
 # every open_project, so concurrent turns would race on it and interleave each other's log lines into
 # whichever file won. Turning the file log off avoids the race entirely; CaptureUI's own trace below
 # is what this app actually reads. (setdefault, so an explicit AGENT_LOG still wins.)
 os.environ.setdefault("AGENT_LOG", "off")
-
-# Also set before seedagent is imported: seedagent.config reads this once, at import time, into its
-# own PERSONAL_SKILLS constant. seedagent already ships a full skills mechanism (seedagent/skills.py:
-# a load_skill tool, auto-discovered from folders with a SKILL.md, auto-listed -- name and description
-# only -- in the first message whenever load_skill is offered) -- there is no reason to build a second
-# one, so this app's own situational teaching guidance (app/skills/, see PAGE_SYSTEM_PROMPT's pointers
-# to it) is just handed to seedagent through the "personal skills" slot it already reads, right
-# alongside the skills it bundles itself (database-architect and friends).
-os.environ.setdefault("AGENT_SKILLS_DIR", str(Path(__file__).parent / "skills"))
 
 import json
 import logging
@@ -36,6 +26,7 @@ import re
 import threading
 from contextlib import contextmanager
 from contextvars import ContextVar
+from pathlib import Path
 from typing import Callable
 
 from seedagent import state
@@ -170,13 +161,6 @@ register_tool(_READ_PROJECT_SCHEMA, tool_read_project)
 # seedagent behaviour has no person attached and returns "" immediately, which would make the model
 # believe it was never asked anything.
 #
-# load_skill is also seedagent's own built-in tool (seedagent/skills.py) -- this app's own situational
-# teaching guidance (app/skills/, see AGENT_SKILLS_DIR above) rides on that same mechanism rather than
-# a second one: seedagent auto-lists every skill's name and one-line description (its own bundled
-# skills alongside this app's) in the first message whenever load_skill is offered, and
-# PAGE_SYSTEM_PROMPT points to one by name at the exact spot its situation comes up, so the model loads
-# the full guidance only when it actually applies.
-#
 # Every tool is offered so a failure is something the model reads and works around, rather than
 # stopping the turn: a failed search, a failed clone or a rate-limited call all come back as a tool
 # result to adapt to. It gets no write_file or edit_file -- the roadmap and the exercises go into the
@@ -201,7 +185,6 @@ INSTRUCTOR_TOOLS = (
     "ask_human",
     "validate_json_roadmap",
     "validate_json_exercises",
-    "load_skill",
 )
 
 # What the floating help widget offers, instead of INSTRUCTOR_TOOLS: a side question is answered in
@@ -355,9 +338,18 @@ Rules:
   and especially the files you hand the learner on what is really in the repository, not on what such
   a project usually looks like. Do this before you write the page, not after. When you are done with
   the copy, `delete_clone` it.
-- When an exercise introduces persistence, call load_skill(name="persistence-and-migrations") before
-  writing it -- real ORM/migration conventions grounded in what the cloned repository actually uses,
-  and how to handle the repository's own later schema changes rather than folding them away.
+- When an exercise introduces persistence, use the real tooling a production project would -- a real
+  ORM model (SQLAlchemy/SQLModel, Django's ORM, Prisma, ActiveRecord, whatever the stack's own idiom
+  is) and a real migration tool (Alembic, Django migrations, Prisma Migrate), never a hand-rolled
+  `CREATE TABLE IF NOT EXISTS` the app runs on its own at startup. Ground which ones in what the cloned
+  repository actually uses, the same way you ground everything else. And when that repository's own
+  history later changes an already-created table -- a primary key's type, a new column, a constraint,
+  a cascade rule -- that is not a bug to fold away: it is the project's own real second thought, and
+  altering a live table is a genuinely harder, more realistic skill than creating one from nothing.
+  Give it its own roadmap item, built on top of the table the learner already has, with a real
+  migration file (not a rewritten `create_table`) and a clear account, grounded in the commit, of why
+  the project changed its mind. Reserve the fold-a-fix rule below for what it's actually for: a commit
+  that corrects a real bug, not one that evolves a schema on purpose.
 - If a repository will not clone (it does not exist, it is private, or it has been renamed), pick
   another of the candidates and try again; do not stop, and do not fall back to a project you have
   not read. Never name a repository you have not cloned in this session: a misremembered name sends
@@ -457,11 +449,18 @@ Rules:
   stage whose explicit, stated point is to let the learner discover a realistic bug class themselves
   (e.g. "notice what's missing before you add the fix") -- and then say so plainly in that stage's own
   text, never silently.
-  The commit history is the real order code was committed in, not necessarily the whole real
-  workflow -- some domains (data science, ML, anything with a real exploratory-first-then-structured
-  practice) have a genuine first phase that predates any of it and never gets committed at all. If
-  this project's domain is one of those, call load_skill(name="pre-commit-history-workflow") before
-  writing the roadmap's early stages.
+  The commit history is the real order code was committed in, not necessarily the whole real workflow:
+  some domains have a genuine first phase that predates any of it and never gets committed at all --
+  a data scientist tries three algorithms in a notebook before any of them earns a module and a config
+  file; an ML repo's very first commit can already be a clean `src/` layout because the throwaway
+  exploration that led to it was never pushed. When the project's domain works this way, say so and
+  give it its own first stage(s), before the ones the commit log hands you -- draw on what you already
+  know of how practitioners in that domain actually work day to day, sharpened with a `web_search`
+  (the "<topic> substack" query from the rule above is exactly for this) for a real account of that
+  workflow, the same way a commit's diff grounds a later stage. Never invent this phase from a vague
+  sense that "real projects have messy beginnings" -- name the actual practice (a notebook, a REPL
+  session, a throwaway script) and why skipping straight to the structured version would rob the
+  learner of the judgment the real workflow exists to build.
   When asked to write an exercise (the roadmap's own follow-up message, or a learner opening one),
   reply with a page containing, in order: (1) what already exists at this stage -- on the project's
   first exercise, nothing (they start from an empty project and its tooling: how to initialize it,
@@ -537,7 +536,6 @@ _TOOL_TEXT = {
     "grep": "Searching the code of",
     "repo_log": "Checking the commit history of",
     "delete_clone": "Tidying up",
-    "load_skill": "Reading its own teaching notes on",
 }
 
 
