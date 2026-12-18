@@ -161,6 +161,11 @@ register_tool(_READ_PROJECT_SCHEMA, tool_read_project)
 # seedagent behaviour has no person attached and returns "" immediately, which would make the model
 # believe it was never asked anything.
 #
+# load_skill is seedagent's own built-in tool (app/skills/teaching/SKILL.md, copied into the turn's
+# own workspace by _ensure_teaching_skill -- see _agent_session), registered as "teach-as-you-build"
+# (its SKILL.md's own name:, not the folder name): how to explain each step, check understanding, and
+# size exercises, for the roadmap/exercise pages this prompt asks for below.
+#
 # Every tool is offered so a failure is something the model reads and works around, rather than
 # stopping the turn: a failed search, a failed clone or a rate-limited call all come back as a tool
 # result to adapt to. It gets no write_file or edit_file -- the roadmap and the exercises go into the
@@ -185,6 +190,7 @@ INSTRUCTOR_TOOLS = (
     "ask_human",
     "validate_json_roadmap",
     "validate_json_exercises",
+    "load_skill",
 )
 
 # What the floating help widget offers, instead of INSTRUCTOR_TOOLS: a side question is answered in
@@ -196,12 +202,9 @@ INSTRUCTOR_TOOLS = (
 # concept, an error message, a library's docs -- that is not in the project at all: digging into real
 # documentation often takes more than reading the first search result (following a link, paging
 # through a long doc, backing out of a wrong turn), so web_click/web_back/web_page/web_close are
-# offered alongside web_search/web_open rather than left for the instructor alone. load_skill is
-# seedagent's own built-in (app/skills/teaching/SKILL.md, copied in by _ensure_teaching_skill) --
-# registered as "teach-as-you-build" (its SKILL.md's own name:, not the folder name).
+# offered alongside web_search/web_open rather than left for the instructor alone.
 ASK_TOOLS = (
     "read_project", "web_search", "web_open", "web_click", "web_back", "web_page", "web_close",
-    "load_skill",
 )
 
 PAGE_SYSTEM_PROMPT = """\
@@ -215,6 +218,10 @@ markdown prose only, no JSON, nothing about page structure. See "Side questions"
 
 Page shape:
 {"title": str, "subtitle": str (optional), "blocks": [Block, ...]}
+
+Call load_skill(name="teach-as-you-build") before designing the roadmap or writing any exercise --
+how to explain each step, check understanding, size an exercise to the learner's level, and leave
+them a "try it yourself" of their own.
 
 When you are asked to propose the roadmap (the first page of a project), reply with exactly one page
 object as usual: a short markdown intro plus a `roadmap` block. Call validate_json_roadmap on it and
@@ -508,9 +515,7 @@ Rules:
   every exercise page (to move on), never one whose only purpose is to open a free-form chat, and
   never one on the roadmap page itself (see above).
 
-Side questions (floating help widget): call load_skill(name="teach-as-you-build") first, before
-answering -- how to explain a step, check understanding, and adapt depth to the learner's level. The
-learner can ask a question or request a hint at any
+Side questions (floating help widget): the learner can ask a question or request a hint at any
 time, from wherever they currently are, without navigating away -- the message will tell you this is
 happening. Call read_project if you need to know what is actually in their roadmap or in a specific
 exercise before answering -- do not guess from memory of an earlier turn, which can be long gone by
