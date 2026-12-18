@@ -202,7 +202,11 @@ INSTRUCTOR_TOOLS = (
 # concept, an error message, a library's docs -- that is not in the project at all: digging into real
 # documentation often takes more than reading the first search result (following a link, paging
 # through a long doc, backing out of a wrong turn), so web_click/web_back/web_page/web_close are
-# offered alongside web_search/web_open rather than left for the instructor alone.
+# offered alongside web_search/web_open rather than left for the instructor alone. No grep: it
+# searches files on disk, and there is nothing there worth searching by the time a side question can
+# even be asked (AskAI only renders once !busy -- see App.tsx -- which is exactly when a turn, and any
+# clone it made, is not running). read_project's own JSON return is already in context once called;
+# the model reads it directly, the same way it reads any other text here.
 ASK_TOOLS = (
     "read_project", "web_search", "web_open", "web_click", "web_back", "web_page", "web_close",
 )
@@ -1270,7 +1274,10 @@ def ask(workspace: Path, question: str, context: dict, github_token: str | None 
         "read_project if you need to see their actual roadmap or a specific exercise rather than "
         "guessing from memory.\n\n"
         f"Question: {question}\n\n"
-        f"Context (their current exercise, if any): {json.dumps(context)}"
+        f"Context (what they're currently looking at, if anything): {json.dumps(context)}. If it "
+        "names an open_action, that's the exercise on their screen right now -- call "
+        "read_project(what=\"exercise\", open_action=...) with that id directly rather than listing "
+        "every exercise first to find it."
     )
     ui = CaptureUI(prefix=workspace.name)
     with github_lookup.use_token(github_token, github_refresh), _turn_slot(""), _ask_session(workspace.name):
