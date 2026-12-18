@@ -196,9 +196,12 @@ INSTRUCTOR_TOOLS = (
 # concept, an error message, a library's docs -- that is not in the project at all: digging into real
 # documentation often takes more than reading the first search result (following a link, paging
 # through a long doc, backing out of a wrong turn), so web_click/web_back/web_page/web_close are
-# offered alongside web_search/web_open rather than left for the instructor alone.
+# offered alongside web_search/web_open rather than left for the instructor alone. load_skill is
+# seedagent's own built-in (app/skills/teaching/SKILL.md, copied in by _ensure_teaching_skill) --
+# registered as "teach-as-you-build" (its SKILL.md's own name:, not the folder name).
 ASK_TOOLS = (
     "read_project", "web_search", "web_open", "web_click", "web_back", "web_page", "web_close",
+    "load_skill",
 )
 
 PAGE_SYSTEM_PROMPT = """\
@@ -505,7 +508,9 @@ Rules:
   every exercise page (to move on), never one whose only purpose is to open a free-form chat, and
   never one on the roadmap page itself (see above).
 
-Side questions (floating help widget): the learner can ask a question or request a hint at any
+Side questions (floating help widget): call load_skill(name="teach-as-you-build") first, before
+answering -- how to explain a step, check understanding, and adapt depth to the learner's level. The
+learner can ask a question or request a hint at any
 time, from wherever they currently are, without navigating away -- the message will tell you this is
 happening. Call read_project if you need to know what is actually in their roadmap or in a specific
 exercise before answering -- do not guess from memory of an earlier turn, which can be long gone by
@@ -536,6 +541,7 @@ _TOOL_TEXT = {
     "grep": "Searching the code of",
     "repo_log": "Checking the commit history of",
     "delete_clone": "Tidying up",
+    "load_skill": "Reading its own teaching notes",
 }
 
 
@@ -753,6 +759,23 @@ def _turn_slot(turn_id: str):
         _TURN_SLOTS.release()
 
 
+# This app's own situational teaching guidance (see PAGE_SYSTEM_PROMPT's load_skill pointers), on
+# seedagent's own skills mechanism (seedagent/skills.py) rather than a second, custom one. seedagent
+# discovers a "project" skill from <workspace>/.agent/skills/<name>/SKILL.md -- state.workspace at the
+# time discover_skills() runs (inside session.open_project, right after set_workspace), which is this
+# turn's own workspace, a fresh folder per session (store.workspace_for) that starts without one. So
+# the file is copied in here, every time a session is opened, rather than relying on it already being
+# there or on a process-wide skills folder (AGENT_SKILLS_DIR/PERSONAL_SKILLS): copying on every open is
+# what keeps an existing session's copy in sync whenever this app's own SKILL.md changes.
+_TEACHING_SKILL_SOURCE = Path(__file__).parent / "skills" / "teaching" / "SKILL.md"
+
+
+def _ensure_teaching_skill(workspace: Path) -> None:
+    dest = workspace / ".agent" / "skills" / "teaching" / "SKILL.md"
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_text(_TEACHING_SKILL_SOURCE.read_text(encoding="utf-8"), encoding="utf-8")
+
+
 @contextmanager
 def _agent_session(workspace: Path, ui, tools, resume: bool):
     """Open the seedagent session for one turn and always unbind it afterwards.
@@ -762,6 +785,8 @@ def _agent_session(workspace: Path, ui, tools, resume: bool):
     whatever runs next. Deliberately not state.close_session()'s sibling session.close(): that waits
     on a global memory queue, which would put a shared lock back into a path that exists to avoid one.
     """
+    if "load_skill" in tools:
+        _ensure_teaching_skill(workspace)
     sess = state.Session(workspace)
     session.open_project(workspace, ui=ui, tools=tools,
                          system_prompt=_ESCAPED_PAGE_SYSTEM_PROMPT, resume=resume, session=sess)
