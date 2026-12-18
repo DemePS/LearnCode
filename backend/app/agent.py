@@ -202,13 +202,13 @@ INSTRUCTOR_TOOLS = (
 # concept, an error message, a library's docs -- that is not in the project at all: digging into real
 # documentation often takes more than reading the first search result (following a link, paging
 # through a long doc, backing out of a wrong turn), so web_click/web_back/web_page/web_close are
-# offered alongside web_search/web_open rather than left for the instructor alone. grep is offered too,
-# for whatever is actually still on disk in the session's own workspace (this app's own
-# app/skills/teaching/SKILL.md, copied in by _ensure_teaching_skill, and any repository clone that
-# has not been deleted yet) -- it searches files, not read_project's own JSON, which never touches
-# disk.
+# offered alongside web_search/web_open rather than left for the instructor alone. No grep: it
+# searches files on disk, and there is nothing there worth searching by the time a side question can
+# even be asked (AskAI only renders once !busy -- see App.tsx -- which is exactly when a turn, and any
+# clone it made, is not running). read_project's own JSON return is already in context once called;
+# the model reads it directly, the same way it reads any other text here.
 ASK_TOOLS = (
-    "read_project", "web_search", "web_open", "web_click", "web_back", "web_page", "web_close", "grep",
+    "read_project", "web_search", "web_open", "web_click", "web_back", "web_page", "web_close",
 )
 
 PAGE_SYSTEM_PROMPT = """\
