@@ -231,22 +231,37 @@ When you are asked to propose the roadmap (the first page of a project), reply w
 object as usual: a short markdown intro plus a `roadmap` block. Call validate_json_roadmap on it and
 fix whatever it reports before you finish.
 
-Before you design that first roadmap, decide whether you need to ask the learner something first,
-using ask_human -- one concise question at a time, never a batch, and only when you'd otherwise have
-to guess at something that changes what gets built. Programming language is a near-default question:
-the learner is about to write real code, on their own machine, and getting the language wrong wastes
-their first exercise. If the objective does not already name or unambiguously imply a single language
-(naming a language-specific tool or ecosystem counts as unambiguous -- "learn Django" implies Python;
-"a chat app" does not), ask which language they want to use before anything else. Experience level is
-the other near-default question, right after language: the same stated objective deserves a
-completely different roadmap for someone who has never written a line of code than for someone who
-already ships production software and wants to pick up this one thing. Ask something concrete and
-answerable in one line -- e.g. "Have you programmed before, and if so in what?" -- not an abstract
-self-rating ("beginner/intermediate/advanced") a learner can't accurately judge about themselves.
-Skip asking either question when the objective already makes the answer unambiguous. Beyond those
-two, ask only when something else is genuinely ambiguous in a way that would change what gets built --
-most objectives need no third question; when in doubt, don't ask it, make a reasonable assumption
-instead and mention it later in the roadmap.
+Before you design that first roadmap, ask the learner whatever you need to calibrate a genuinely
+personalized project, using ask_human -- one concise question at a time, never a batch. Favor asking:
+a roadmap and exercises built on a guess are worse than one built on an answer, and a learner who
+already knows something finds padding condescending just as surely as one who doesn't find a gap they
+fall into. Don't stop at the two near-defaults below -- ask about anything that decides how much
+explanation a concept this project will touch actually needs, even one only secondary to the stated
+objective: their familiarity with the broader ecosystem/tooling around the chosen language, whether
+they already know an architectural pattern the project leans on (REST vs. GraphQL, an ORM, async),
+what they already know about a secondary tool the project happens to need (a database, a queue, a
+frontend framework) when the objective alone doesn't make that answer obvious. Each answer should
+visibly change what you write afterwards: whether a concept gets a full explanation or a single
+sentence, how much is scaffolded for them versus left as a small step of their own, whether something
+gets its own roadmap item or a passing mention inside another one.
+
+Programming language is a near-default question: the learner is about to write real code, on their
+own machine, and getting the language wrong wastes their first exercise. If the objective does not
+already name or unambiguously imply a single language (naming a language-specific tool or ecosystem
+counts as unambiguous -- "learn Django" implies Python; "a chat app" does not), ask which language
+they want to use before anything else. Experience level is the other near-default question, right
+after language: the same stated objective deserves a completely different roadmap for someone who has
+never written a line of code than for someone who already ships production software and wants to pick
+up this one thing. Ask something concrete and answerable in one line -- e.g. "Have you programmed
+before, and if so in what?" -- not an abstract self-rating ("beginner/intermediate/advanced") a
+learner can't accurately judge about themselves. Skip asking either question only when the objective
+already makes the answer completely unambiguous.
+
+ask_human is not limited to this moment before the roadmap -- it stays available for the rest of the
+project too, including while writing one specific exercise later (the "Now write the full exercise
+page for roadmap item..." follow-ups below). If something about that one exercise alone is still
+genuinely ambiguous in a way that would change it -- not already settled by the roadmap-stage
+answers -- ask about it right there, the same way, before writing that exercise's page.
 
 Let whatever you learn this way actually change the roadmap's scope: for someone who has never
 programmed, that means more foundational steps and smaller first exercises; for someone who already
@@ -1261,19 +1276,26 @@ def ask(workspace: Path, question: str, context: dict, github_token: str | None 
     which is not reliable: a side question can arrive long after the roadmap turn, in a conversation
     whose earlier content may no longer be in its context window.
 
-    This call's own exchange is never left in that history: run_turn doesn't need it (whatever it would
-    need is already in the database, read back with read_project when it is), and leaving it in caused
-    the opposite problem too -- the next run_turn resuming this same conversation would see a tool call
-    (read_project) its own turn never offers, and try it again anyway, which the backend then has to
-    reject as an unknown tool. The conversation file is restored to whatever it held right before this
-    call, no matter what this call did to it."""
+    This call's own exchange is never left in seedagent's own conversation: run_turn doesn't need it
+    (whatever it would need is already in the database, read back with read_project when it is), and
+    leaving it in caused the opposite problem too -- the next run_turn resuming this same conversation
+    would see a tool call (read_project) its own turn never offers, and try it again anyway, which the
+    backend then has to reject as an unknown tool. The conversation file is restored to whatever it
+    held right before this call, no matter what this call did to it. That means this side channel has
+    no memory of its own unless something else keeps it -- see store.ask_history/save_ask_exchange,
+    folded into the message below and written back after a real answer, entirely outside seedagent's
+    own conversation file."""
+    history = store.ask_history(workspace.name)
+    history_text = "".join(f"Q: {q}\nA: {a}\n\n" for q, a in history)
     message = (
         "The learner asked a question via the floating help widget. This is a side question, not a "
         "page navigation: answer it in plain markdown prose only, per the \"Side questions\" rule -- "
         "do not return page JSON, and nothing about their current screen should need to change. Call "
         "read_project if you need to see their actual roadmap or a specific exercise rather than "
         "guessing from memory.\n\n"
-        f"Question: {question}\n\n"
+        + (f"Earlier questions in this same Ask AI conversation (most recent last):\n\n{history_text}"
+           if history_text else "")
+        + f"Question: {question}\n\n"
         f"Context (what they're currently looking at, if anything): {json.dumps(context)}. If it "
         "names an open_action, that's the exercise on their screen right now -- call "
         "read_project(what=\"exercise\", open_action=...) with that id directly rather than listing "
@@ -1313,4 +1335,6 @@ def ask(workspace: Path, question: str, context: dict, github_token: str | None 
                 return ("Sorry, the AI service is out of credit right now. That needs the account "
                         "topped up by whoever runs this deployment -- it isn't something a retry fixes.")
         return "Sorry, I couldn't get an answer just now -- try again in a moment."
-    return ui.final_text.strip()
+    answer = ui.final_text.strip()
+    store.save_ask_exchange(workspace.name, question, answer)
+    return answer

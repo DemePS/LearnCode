@@ -142,6 +142,29 @@ class Page(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))
 
 
+class AskExchange(Base):
+    """One question-and-answer pair from the floating help widget ("Ask AI"), kept so a later
+    question in the same session can build on an earlier one.
+
+    agent.ask() deliberately never persists its own exchange into the session's main seedagent
+    conversation (see that function's own docstring: leaving it there would make the next run_turn,
+    resuming the same conversation, see a tool call -- read_project -- its own turn never offers).
+    That means the side channel has no memory of its own unless something else keeps it -- this table
+    is that something else: store.ask_history reads the last few rows back and agent.ask() folds them
+    into the question it sends, as plain text, entirely separate from seedagent's own conversation
+    file."""
+
+    __tablename__ = "ask_exchanges"
+    __table_args__ = (Index("ix_ask_exchanges_session_seq", "session_id", "seq"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    session_id: Mapped[str] = mapped_column(ForeignKey("learn_sessions.id"), nullable=False, index=True)
+    seq: Mapped[int] = mapped_column(Integer, nullable=False)
+    question: Mapped[str] = mapped_column(String(4000), nullable=False)
+    answer: Mapped[str] = mapped_column(String(8000), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))
+
+
 def classify_page(page: dict) -> str:
     """Which shape of page this is.
 
