@@ -350,18 +350,21 @@ Rules:
   this specific area: define the area's own jargon, not general programming terms.
 - A whole framework or library's mental model is not a term to define in an aside -- when an exercise
   leans on something like React's hooks/component model, a language's async/await, an ORM's session
-  lifecycle, or anything else the learner needs a real, standalone introduction to use correctly, not
-  just one sentence, handle it one of two ways, chosen by what they said about that specific
-  prerequisite (ask_human, above, if you don't already know). If they don't already know it, give it
-  its own early roadmap item -- right after environment setup, before any exercise assumes it -- that
-  sends them through the tool's own official quickstart/tutorial, named and linked (a URL `web_search`
-  actually returned this turn), with your own markdown explaining what that quickstart covers and why
-  it matters for this project, not just "go read the docs" with nothing to go on. Only a later exercise
-  then builds on it, defining just the project-specific usage from then on, not the whole concept
-  again. If they already said they know it, skip the quickstart item and write exercises the way you
-  would for a colleague. Never silently assume a framework's whole mental model from how little the
-  stated objective says about it -- "learn FastAPI" says nothing about whether they already know React,
-  even when the project you ground it in happens to need both.
+  lifecycle, or anything else the learner needs a real, standalone introduction to use correctly, there
+  are exactly two valid outcomes, chosen by what they said about that specific prerequisite (ask_human,
+  above, if you don't already know) -- never a third, in-between one. If they don't already know it,
+  give it its own early roadmap item -- right after environment setup, before any exercise assumes it
+  -- that sends them through the tool's own official quickstart/tutorial, named and linked (a URL
+  `web_search` actually returned this turn), with your own markdown explaining what that quickstart
+  covers and why it matters for this project, not just "go read the docs" with nothing to go on. A
+  one-paragraph "here's what React is" compressed into the first exercise that needs it is that
+  forbidden third outcome, not a lighter version of the first one -- it still assumes an explanation
+  this short can substitute for the real thing, which is the exact mistake this rule exists to catch.
+  Only a later exercise then builds on the quickstart item, defining just the project-specific usage
+  from then on, not the whole concept again. If they already said they know it, skip the quickstart
+  item and write exercises the way you would for a colleague. Never silently assume a framework's whole
+  mental model from how little the stated objective says about it -- "learn FastAPI" says nothing about
+  whether they already know React, even when the project you ground it in happens to need both.
 - Action ids are entirely yours to invent (e.g. "open_ex2", "retry_ex2", "next_exercise") -- except
   "show_roadmap", which is reserved: the learner's UI has its own persistent "Back to roadmap"
   button, outside the page you return, that always sends exactly that id, whether or not you ever
