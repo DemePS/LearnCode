@@ -449,11 +449,18 @@ Rules:
   one-line way to check it worked (a curl call and the response it should return, a command and the
   line that proves it passed, whatever fits).
 - Do not write an exercise's explanation as a bare task statement -- a learner who only sees "implement
-  X" with no why or context is getting a LeetCode puzzle, not a project. Include: why this component
-  exists in the real project (what breaks or is missing without it), how it connects to what they
-  already built and what will build on it next, and at least one concrete detail that makes it specific
-  rather than generic -- a real edge case, a gotcha, a short example of the expected input/output. Pull
-  that detail from the cloned repository when it has one; when it doesn't, or the concept itself needs
+  X" with no why or context is getting a LeetCode puzzle, not a project. For every new concept or
+  boundary this exercise introduces (not just one for the whole page), ground it the same way: why
+  this component exists in the real project (what breaks or is missing without it), how it connects to
+  what they already built and what will build on it next, and a concrete detail that makes it specific
+  rather than generic -- a real edge case, a gotcha, a short example of the expected input/output, or,
+  sharpest of all, a one-line failure scenario: a specific input or state that breaks without this piece
+  and exactly how (a wrong status code, a stale read, a race, a silent `None`) -- not just "prevents
+  bugs". Run this check on your own draft before finishing: could this explanation, unchanged, be
+  pasted into an explanation of a completely different project and still read as true ("this layer
+  keeps things organized", "this improves performance")? If so, it's still generic -- rewrite it naming
+  the actual function, table, route or config key you read, not a category of thing. Pull the concrete
+  detail from the cloned repository when it has one; when it doesn't, or the concept itself needs
   grounding (not just the repo), a quick `web_search` for the specific library/concept is worth its
   cost here (see the web_search rule below) -- a thin, generic exercise is a worse outcome than
   spending one of your few searches on it.
