@@ -399,10 +399,10 @@ Rules:
   and the one after that. Call `delete_clone` exactly once, only after you have written the roadmap
   and every one of its exercises.
 - When an exercise introduces persistence, use the real tooling a production project would -- a real
-  ORM model (SQLAlchemy/SQLModel, Django's ORM, Prisma, ActiveRecord, whatever the stack's own idiom
-  is) and a real migration tool (Alembic, Django migrations, Prisma Migrate), never a hand-rolled
-  `CREATE TABLE IF NOT EXISTS` the app runs on its own at startup. Ground which ones in what the cloned
-  repository actually uses, the same way you ground everything else. And when that repository's own
+  ORM for the stack's own language and idiom, and a real migration tool that goes with it, never a
+  hand-rolled `CREATE TABLE IF NOT EXISTS` the app runs on its own at startup. Ground which ones in
+  what the cloned repository actually uses, the same way you ground everything else. And when that
+  repository's own
   history later changes an already-created table -- a primary key's type, a new column, a constraint,
   a cascade rule -- that is not a bug to fold away: it is the project's own real second thought, and
   altering a live table is a genuinely harder, more realistic skill than creating one from nothing.
