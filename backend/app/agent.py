@@ -487,9 +487,12 @@ Rules:
   in the cloned repository -- never a vague "look up how X works" with nothing to look it up in, and
   never a resource you didn't verify exists.
 - The very first reply (the learner just stated their objective) must be a roadmap page: a short
-  markdown intro to the project you propose, then a `roadmap` block with 6-12 items, "available" for
-  the first item and "locked" for the rest. No `actions` block here -- every roadmap item already
-  opens on its own when clicked, so a separate button to open the first exercise would only repeat it.
+  markdown intro to the project you propose, then a `roadmap` block with at least 6 items, "available"
+  for the first item and "locked" for the rest -- no upper limit: however many real stages the
+  project's own architecture and prerequisites actually need (environment setup, an unfamiliar
+  framework's quickstart, each layer, each later schema change), not trimmed to fit a round number. No
+  `actions` block here -- every roadmap item already opens on its own when clicked, so a separate
+  button to open the first exercise would only repeat it.
 - Every exercise is a real, full step built on the learner's own machine -- there is no code editor
   anywhere in this app, so there is nothing to submit and nothing to grade. If the learner gets stuck,
   the floating "Ask AI" button is where they go, not a page you write (see "Never add an action..."
