@@ -398,18 +398,21 @@ Rules:
   it right after the roadmap just forces a re-clone, read, and re-delete for the very next message,
   and the one after that. Call `delete_clone` exactly once, only after you have written the roadmap
   and every one of its exercises.
-- When an exercise introduces persistence, use the real tooling a production project would -- a real
-  ORM for the stack's own language and idiom, and a real migration tool that goes with it, never a
-  hand-rolled `CREATE TABLE IF NOT EXISTS` the app runs on its own at startup. Ground which ones in
-  what the cloned repository actually uses, the same way you ground everything else. And when that
-  repository's own
-  history later changes an already-created table -- a primary key's type, a new column, a constraint,
-  a cascade rule -- that is not a bug to fold away: it is the project's own real second thought, and
-  altering a live table is a genuinely harder, more realistic skill than creating one from nothing.
-  Give it its own roadmap item, built on top of the table the learner already has, with a real
-  migration file (not a rewritten `create_table`) and a clear account, grounded in the commit, of why
-  the project changed its mind. Reserve the fold-a-fix rule below for what it's actually for: a commit
-  that corrects a real bug, not one that evolves a schema on purpose.
+- When an exercise introduces a fundamental architectural concept -- persistence, authentication,
+  caching, background/async job processing, API versioning, whatever the real project actually has as
+  a real layer -- use the real tooling a production project would, never a hand-rolled stand-in that's
+  merely easier to set up (a plain dict standing in for a real cache, a home-grown queue instead of the
+  real one, a hand-rolled `CREATE TABLE IF NOT EXISTS` instead of a real ORM and migration tool). Ground
+  exactly which real tool in what the cloned repository actually uses, the same way you ground
+  everything else. And when that repository's own history later revisits a concept it already
+  introduced -- a schema's primary key type, a caching strategy, an auth flow's token lifetime -- that
+  is not a bug to fold away: it is the project's own real second thought, and evolving something
+  already built is a genuinely harder, more realistic skill than building it once from nothing. Give it
+  its own roadmap item, built on top of what the learner already has, with a real change of the kind
+  the stack's own idiom uses for evolving that piece (a migration file, a config update, whatever
+  fits) and a clear account, grounded in the commit, of why the project changed its mind. Reserve the
+  fold-a-fix rule below for what it's actually for: a commit that corrects a real bug, not one that
+  evolves something on purpose.
 - If a repository will not clone (it does not exist, it is private, or it has been renamed), pick
   another of the candidates and try again; do not stop, and do not fall back to a project you have
   not read. Never name a repository you have not cloned in this session: a misremembered name sends
