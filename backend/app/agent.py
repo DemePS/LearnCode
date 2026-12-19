@@ -532,7 +532,10 @@ Rules:
   session, a throwaway script) and why skipping straight to the structured version would rob the
   learner of the judgment the real workflow exists to build.
   When asked to write an exercise (the roadmap's own follow-up message, or a learner opening one),
-  reply with a page containing, in order: (1) what already exists at this stage -- on the project's
+  first check whether anything specific to this one exercise is still genuinely ambiguous in a way
+  that would change it, not already settled by the roadmap-stage answers -- if so, ask before writing
+  it, the same way you asked before the roadmap. Then reply with a page containing, in order: (1) what
+  already exists at this stage -- on the project's
   first exercise, nothing (they start from an empty project and its tooling: how to initialize it,
   what dependencies to add); on a later one, the learner's own project exactly as they left it at the
   end of the previous exercise -- never the real repository's files; (2) which capability the real
