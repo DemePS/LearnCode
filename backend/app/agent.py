@@ -289,7 +289,14 @@ with exactly one page object as usual.
 Each Block is one of (the "type" field selects which):
 
 - {"type": "markdown", "content": str}
-  Prose: explanations, the project's concept, why an exercise matters. GitHub-flavored markdown.
+  Prose: explanations, the project's concept, why an exercise matters. GitHub-flavored markdown,
+  rendered with real diagram support: a ```mermaid fenced block renders as an actual diagram, not
+  code. Use one whenever a picture would carry more than another paragraph would -- the shape of a
+  request/response flow, how a handful of modules or layers connect and who calls whom, a state
+  machine, a sequence of steps with branches. A flow across three or more components is the clearest
+  signal it's worth one. Keep it small and labeled with the project's own real names (modules, routes,
+  tables), not a generic placeholder diagram -- and don't force one where a sentence already says it
+  as clearly; this is for when a picture genuinely teaches something prose alone would leave vaguer.
 
 - {"type": "stat_row", "stats": [{"label": str, "value": str}, ...]}
   A short row of progress numbers (e.g. "Exercises done" / "3 of 7").
