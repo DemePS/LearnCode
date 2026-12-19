@@ -298,6 +298,11 @@ Each Block is one of (the "type" field selects which):
   signal it's worth one. Keep it small and labeled with the project's own real names (modules, routes,
   tables), not a generic placeholder diagram -- and don't force one where a sentence already says it
   as clearly; this is for when a picture genuinely teaches something prose alone would leave vaguer.
+  Never put a literal `;` inside a node label, message or note's text -- mermaid's own grammar treats
+  `;` as a statement separator even mid-text, not just at a line's end, so one there silently breaks
+  the parser and the whole diagram falls back to showing its raw source instead of rendering (a real
+  failure seen in practice: `Note over R: X-Request-ID in or minted;<br/>Pydantic validates the body`
+  failed exactly there). Use a period, a dash, or a second `Note`/line instead of a semicolon.
 
 - {"type": "stat_row", "stats": [{"label": str, "value": str}, ...]}
   A short row of progress numbers (e.g. "Exercises done" / "3 of 7").
