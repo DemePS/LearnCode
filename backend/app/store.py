@@ -472,3 +472,54 @@ def latest_page(session_id: str) -> dict | None:
             .first()
         )
         return row.payload if row is not None else None
+
+
+# How many recent exchanges ask_history hands back to agent.ask(): enough for a short back-and-forth
+# to make sense, bounded so a long-lived session asking many questions doesn't grow the prompt it's
+# folded into without end.
+ASK_HISTORY_LIMIT = 6
+
+
+def save_ask_exchange(session_id: str, question: str, answer: str) -> None:
+    """Record one Ask AI question/answer, read back later by ask_history. No retry-on-collision loop
+    here (contrast save_pages): the /ask route already holds this session's turn lock for the whole
+    call, so two exchanges for the same session can never race for the same seq.
+
+    A malformed id is skipped rather than raised (same leniency as ask_history): this is best-effort
+    memory for a side channel, not core functionality worth failing the whole answer over, and tests
+    exercise agent.ask() directly against workspace names that are not real session ids."""
+    try:
+        ensure_session_id(session_id)
+    except ValueError:
+        return
+    with db.session_scope() as s:
+        highest = (
+            s.query(db.AskExchange.seq)
+            .filter(db.AskExchange.session_id == session_id)
+            .order_by(db.AskExchange.seq.desc())
+            .limit(1)
+            .scalar()
+        )
+        s.add(db.AskExchange(
+            session_id=session_id, seq=(highest or 0) + 1,
+            question=question[:4000], answer=answer[:8000],
+        ))
+        s.commit()
+
+
+def ask_history(session_id: str, limit: int = ASK_HISTORY_LIMIT) -> list[tuple[str, str]]:
+    """The session's most recent Ask AI exchanges, oldest first -- what agent.ask() folds into the
+    next question so the side channel has some memory of its own (see AskExchange's own docstring)."""
+    try:
+        ensure_session_id(session_id)
+    except ValueError:
+        return []
+    with db.session_scope() as s:
+        rows = (
+            s.query(db.AskExchange)
+            .filter(db.AskExchange.session_id == session_id)
+            .order_by(db.AskExchange.seq.desc())
+            .limit(limit)
+            .all()
+        )
+        return [(row.question, row.answer) for row in reversed(rows)]

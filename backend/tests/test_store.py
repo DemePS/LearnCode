@@ -200,3 +200,40 @@ def test_classify_page_covers_every_block_shape():
     ]
     for page, expected in cases:
         assert db.classify_page(page) == expected
+
+
+def test_ask_history_is_oldest_first_and_bounded_by_limit(store, user_factory):
+    uid = user_factory("alice", 1)
+    sid = store.new_session_id()
+    store.create_session(sid, uid, "learn fastapi")
+
+    for i in range(8):
+        store.save_ask_exchange(sid, f"question {i}", f"answer {i}")
+
+    assert store.ask_history(sid) == [(f"question {i}", f"answer {i}") for i in range(2, 8)]
+    assert store.ask_history(sid, limit=2) == [("question 6", "answer 6"), ("question 7", "answer 7")]
+
+
+def test_ask_history_is_per_session(store, user_factory):
+    uid = user_factory("alice", 1)
+    one, two = store.new_session_id(), store.new_session_id()
+    store.create_session(one, uid, "learn fastapi")
+    store.create_session(two, uid, "learn django")
+
+    store.save_ask_exchange(one, "about project one", "answer one")
+    store.save_ask_exchange(two, "about project two", "answer two")
+
+    assert store.ask_history(one) == [("about project one", "answer one")]
+    assert store.ask_history(two) == [("about project two", "answer two")]
+
+
+def test_ask_history_on_an_unknown_or_malformed_id_is_empty_not_raised(store):
+    assert store.ask_history("no-such-session") == []
+    assert store.ask_history(GOOD) == []
+
+
+def test_save_ask_exchange_on_a_malformed_id_is_a_silent_no_op(store):
+    # Exercised directly (not through the route, which never reaches store with a bad id): agent.ask()
+    # is tested with convenience workspace names like "ask-restore" that are not real session ids, and
+    # saving a side channel's memory must never be the thing that breaks a real answer.
+    store.save_ask_exchange("not-a-real-session-id", "q", "a")

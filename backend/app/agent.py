@@ -1261,19 +1261,26 @@ def ask(workspace: Path, question: str, context: dict, github_token: str | None 
     which is not reliable: a side question can arrive long after the roadmap turn, in a conversation
     whose earlier content may no longer be in its context window.
 
-    This call's own exchange is never left in that history: run_turn doesn't need it (whatever it would
-    need is already in the database, read back with read_project when it is), and leaving it in caused
-    the opposite problem too -- the next run_turn resuming this same conversation would see a tool call
-    (read_project) its own turn never offers, and try it again anyway, which the backend then has to
-    reject as an unknown tool. The conversation file is restored to whatever it held right before this
-    call, no matter what this call did to it."""
+    This call's own exchange is never left in seedagent's own conversation: run_turn doesn't need it
+    (whatever it would need is already in the database, read back with read_project when it is), and
+    leaving it in caused the opposite problem too -- the next run_turn resuming this same conversation
+    would see a tool call (read_project) its own turn never offers, and try it again anyway, which the
+    backend then has to reject as an unknown tool. The conversation file is restored to whatever it
+    held right before this call, no matter what this call did to it. That means this side channel has
+    no memory of its own unless something else keeps it -- see store.ask_history/save_ask_exchange,
+    folded into the message below and written back after a real answer, entirely outside seedagent's
+    own conversation file."""
+    history = store.ask_history(workspace.name)
+    history_text = "".join(f"Q: {q}\nA: {a}\n\n" for q, a in history)
     message = (
         "The learner asked a question via the floating help widget. This is a side question, not a "
         "page navigation: answer it in plain markdown prose only, per the \"Side questions\" rule -- "
         "do not return page JSON, and nothing about their current screen should need to change. Call "
         "read_project if you need to see their actual roadmap or a specific exercise rather than "
         "guessing from memory.\n\n"
-        f"Question: {question}\n\n"
+        + (f"Earlier questions in this same Ask AI conversation (most recent last):\n\n{history_text}"
+           if history_text else "")
+        + f"Question: {question}\n\n"
         f"Context (what they're currently looking at, if anything): {json.dumps(context)}. If it "
         "names an open_action, that's the exercise on their screen right now -- call "
         "read_project(what=\"exercise\", open_action=...) with that id directly rather than listing "
@@ -1313,4 +1320,6 @@ def ask(workspace: Path, question: str, context: dict, github_token: str | None 
                 return ("Sorry, the AI service is out of credit right now. That needs the account "
                         "topped up by whoever runs this deployment -- it isn't something a retry fixes.")
         return "Sorry, I couldn't get an answer just now -- try again in a moment."
-    return ui.final_text.strip()
+    answer = ui.final_text.strip()
+    store.save_ask_exchange(workspace.name, question, answer)
+    return answer
