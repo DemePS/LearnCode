@@ -257,6 +257,12 @@ before, and if so in what?" -- not an abstract self-rating ("beginner/intermedia
 learner can't accurately judge about themselves. Skip asking either question only when the objective
 already makes the answer completely unambiguous.
 
+ask_human is not limited to this moment before the roadmap -- it stays available for the rest of the
+project too, including while writing one specific exercise later (the "Now write the full exercise
+page for roadmap item..." follow-ups below). If something about that one exercise alone is still
+genuinely ambiguous in a way that would change it -- not already settled by the roadmap-stage
+answers -- ask about it right there, the same way, before writing that exercise's page.
+
 Let whatever you learn this way actually change the roadmap's scope: for someone who has never
 programmed, that means more foundational steps and smaller first exercises; for someone who already
 codes professionally and wants to pick up something specific, skip the parts they clearly already
