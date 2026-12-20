@@ -155,3 +155,63 @@ def test_an_actions_block_on_the_roadmap_page_is_still_allowed():
     clicked -- but an extra `actions` block on this page is not wrong, just redundant, so validation
     does not reject it."""
     assert ps.validate_roadmap_page(roadmap_page(actions=[{"action": "open_ex1"}])) == []
+
+
+def _markdown_with(mermaid_body: str) -> dict:
+    return {
+        "type": "markdown",
+        "content": f"intro\n\n```mermaid\n{mermaid_body}```\n\nmore text",
+    }
+
+
+def test_a_clean_mermaid_diagram_passes():
+    roadmap = roadmap_page()
+    roadmap["blocks"][0] = _markdown_with('flowchart TD\n  A["Client request"] --> B["Server"]\n')
+    assert ps.validate_roadmap_page(roadmap) == []
+
+
+def test_a_literal_semicolon_in_a_mermaid_label_is_reported():
+    # Real failure seen in production: `Note over R: X-Request-ID in or minted;<br/>...` broke the
+    # parser because mermaid treats `;` as a statement separator even mid-text.
+    roadmap = roadmap_page()
+    roadmap["blocks"][0] = _markdown_with(
+        'flowchart TD\n  A["step one; done"] --> B["next"]\n')
+    problems = ps.validate_roadmap_page(roadmap)
+    assert any("literal \";\"" in p for p in problems)
+
+
+def test_a_semicolon_escaped_as_an_html_entity_is_still_reported():
+    # &#59; still contains a literal ";" character, so it breaks the parser the same way -- the model
+    # tried this as a workaround for the rule above in a real page, and it is just as broken.
+    roadmap = roadmap_page()
+    roadmap["blocks"][0] = _markdown_with(
+        'flowchart TD\n  A["step one&#59; done"] --> B["next"]\n')
+    problems = ps.validate_roadmap_page(roadmap)
+    assert any("literal \";\"" in p for p in problems)
+
+
+def test_a_real_newline_inside_a_quoted_mermaid_label_is_reported():
+    # Real failure seen in production: C["Client: POST /graphql\n{ query: ... }"] with an actual
+    # newline instead of <br/> broke mermaid's parser.
+    roadmap = roadmap_page()
+    roadmap["blocks"][0] = _markdown_with(
+        'flowchart TD\n  C["Client: POST /graphql\n{ query: ... }"] --> D["Server"]\n')
+    problems = ps.validate_roadmap_page(roadmap)
+    assert any("real line break" in p for p in problems)
+
+
+def test_a_backslash_escaped_quote_inside_a_mermaid_label_is_reported():
+    # Real failure seen in production, stacked with the newline case above in the same label:
+    # mermaid's grammar does not support \" at all -- it wants #quot; instead.
+    roadmap = roadmap_page()
+    roadmap["blocks"][0] = _markdown_with(
+        'flowchart TD\n  C["{ query: \\"...\\" }"] --> D["Server"]\n')
+    problems = ps.validate_roadmap_page(roadmap)
+    assert any("backslash-escaped quote" in p for p in problems)
+
+
+def test_a_mermaid_problem_in_an_exercise_is_reported_with_its_index():
+    exercise = exercise_page()
+    exercise["blocks"][0] = _markdown_with('flowchart TD\n  A["bad; label"] --> B["ok"]\n')
+    problems = ps.validate_exercises({"exercises": [exercise]}, roadmap_page())
+    assert any("page[0]" in p and "literal \";\"" in p for p in problems)

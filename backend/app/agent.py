@@ -485,6 +485,16 @@ Rules:
   touches) -- each as its own fenced code block; (3) the exact commands to run, in order; (4) a
   one-line way to check it worked (a curl call and the response it should return, a command and the
   line that proves it passed, whatever fits).
+- Decide which libraries, APIs and overall approach a file will use before you start writing its code
+  block, not while writing it. The learner only ever sees the one reply you send, so working out the
+  right approach by drafting it, noticing it's wrong, and drafting it again -- "Hold on, that's not
+  what we're using", a second attempt, "that's still wrong too", a third -- must never end up in the
+  page itself: every false start you show them is a file (and everything after it: dependencies,
+  commands, the explanation) they might start building against, only to have it pulled out from under
+  them a paragraph later, for no reason connected to what they're learning. Give exactly one version
+  of each file, the one you've already settled on, with the explanation built around that version
+  from the start. If a design choice is worth surfacing (why this approach over a real alternative),
+  that is a short "why this and not X" note beside the one real file, not a second file to then retract.
 - Do not write an exercise's explanation as a bare task statement -- a learner who only sees "implement
   X" with no why or context is getting a LeetCode puzzle, not a project. For every new concept or
   boundary this exercise introduces (not just one for the whole page), ground it the same way: why
