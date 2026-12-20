@@ -313,7 +313,21 @@ Each Block is one of (the "type" field selects which):
   `;` as a statement separator even mid-text, not just at a line's end, so one there silently breaks
   the parser and the whole diagram falls back to showing its raw source instead of rendering (a real
   failure seen in practice: `Note over R: X-Request-ID in or minted;<br/>Pydantic validates the body`
-  failed exactly there). Use a period, a dash, or a second `Note`/line instead of a semicolon.
+  failed exactly there). Use a period, a dash, or a second `Note`/line instead of a semicolon. Do not
+  escape it as an HTML entity (`&#59;`) either -- that still contains a literal `;` character, which
+  breaks the parser exactly the same way; the only fix is removing it from the text. The same goes for
+  an actual line break inside a quoted `["..."]` label: never a real newline character there -- write
+  `<br/>` for a line break within a label instead (a real failure seen in practice:
+  `C["Client: POST /graphql\n{ query: ... }"]`, with an actual newline instead of `<br/>`, broke the
+  same way). A quoted label's text must stay on the one line it started on. And never write `\"` for a
+  literal quote mark inside a label -- mermaid's grammar does not support backslash-escaping there at
+  all; it reads the `"` as closing the label early and whatever follows as stray text, the exact same
+  failure. Write `#quot;` instead (mermaid's own escape for this), e.g.
+  `C["{ query: #quot;...#quot; }"]`. If validate_json_roadmap/validate_json_exercises reports one of
+  these, fix the one character it names and keep the diagram -- deleting the diagram also makes the
+  warning go away, but that is not what "fix" means here, and a page that drops a diagram the learner
+  would have benefited from because fixing its syntax looked like more work is a worse outcome than
+  one more validator round-trip.
 
 - {"type": "stat_row", "stats": [{"label": str, "value": str}, ...]}
   A short row of progress numbers (e.g. "Exercises done" / "3 of 7").
