@@ -156,6 +156,14 @@ def test_delete_session_removes_its_pages_and_workspace(store, user_factory):
         store.save_page(sid, {"title": "Roadmap", "blocks": [{"type": "roadmap"}]})
         (store.workspace_for(sid) / "clone.txt").write_text("x")
 
+    # A session that was ever asked a question through "Ask AI" has its own ask_exchanges rows
+    # (db.AskExchange.session_id, an enforced foreign key) -- deleting the session used to leave
+    # those behind and fail with a ForeignKeyViolation, the same way db.Page would without the
+    # matching cleanup above.
+    with db.session_scope() as s:
+        s.add(db.AskExchange(session_id=gone, seq=1, question="q", answer="a"))
+        s.commit()
+
     assert store.delete_session(gone)
     # The pages go with the session, not just the row: they are unreachable without it, and leaving them
     # behind would keep a deleted project's exercises (and drafts) on disk.
