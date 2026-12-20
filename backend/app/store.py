@@ -238,9 +238,13 @@ def delete_session(session_id: str) -> bool:
         row = s.get(db.LearnSession, session_id)
         if row is None:
             return False
-        # Pages first: they are the rows that point at the session (db.Page.session_id, an enforced
-        # foreign key), so the reverse order would be refused by the database.
+        # Everything that points at the session (db.Page.session_id and db.AskExchange.session_id,
+        # both enforced foreign keys) first, or the database refuses the session row's own delete --
+        # a real failure this once missed: AskExchange arrived after this function was written, and
+        # deleting a session that had ever used "Ask AI" started failing with a ForeignKeyViolation
+        # the caller never saw cleanly (it surfaced as a stuck-looking delete, not a clear error).
         s.query(db.Page).filter(db.Page.session_id == session_id).delete()
+        s.query(db.AskExchange).filter(db.AskExchange.session_id == session_id).delete()
         s.delete(row)
         s.commit()
     shutil.rmtree(workspace_for_check(session_id), ignore_errors=True)
