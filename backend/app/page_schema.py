@@ -143,6 +143,58 @@ def _chat_problem(actions: list[str]) -> list[str]:
             f"to click instead of think."]
 
 
+_MERMAID_FENCE_RE = re.compile(r"```mermaid\n(.*?)```", re.DOTALL)
+
+
+def _mermaid_problems(content: str) -> list[str]:
+    """Syntax mistakes inside ```mermaid fenced blocks that are known, from real failures, to break
+    mermaid's parser and fall the diagram back to showing its raw source -- not a general mermaid
+    linter, just the handful of mistakes the model has actually made in practice (see PAGE_SYSTEM_PROMPT's
+    mermaid rules, which this enforces rather than just asks for). The frontend's MdContent.tsx also
+    patches the last two of these at render time as a safety net, but catching them here means the
+    model fixes the real stored source instead of relying on that patch silently papering over it."""
+    out: list[str] = []
+    for block in _MERMAID_FENCE_RE.finditer(content):
+        source = block.group(1)
+        in_quotes = False
+        line = 1
+        for i, ch in enumerate(source):
+            if ch == '"':
+                in_quotes = not in_quotes
+            elif ch == ";" and in_quotes:
+                out.append(f'  A mermaid diagram has a literal ";" inside a quoted label, on line '
+                           f"{line} of the diagram -- mermaid treats \";\" as a statement separator "
+                           f"even mid-text, which breaks the parser. Remove it (a period or dash "
+                           f'works instead), including if it is written as the entity "&#59;".')
+            elif ch == "\n":
+                line += 1
+                if in_quotes:
+                    out.append(f"  A mermaid diagram has a real line break inside a quoted label, on "
+                               f"line {line - 1} of the diagram -- mermaid's label text must stay on "
+                               f'the line it started on. Write "<br/>" for a line break within a '
+                               f"label instead.")
+        # A second pass for \" , since the quote-toggle above would flip on the closing `"` of `\"`
+        # too -- easier to scan once more than to intermix the two checks.
+        in_quotes = False
+        line = 1
+        i = 0
+        while i < len(source):
+            ch = source[i]
+            if ch == "\n":
+                line += 1
+            if in_quotes and ch == "\\" and i + 1 < len(source) and source[i + 1] == '"':
+                out.append(f'  A mermaid diagram has a backslash-escaped quote (\\") inside a label, '
+                           f"on line {line} of the diagram -- mermaid's grammar does not support "
+                           f'backslash-escaping there at all. Write "#quot;" instead (mermaid\'s own '
+                           f"escape for a literal quote in a label).")
+                i += 2
+                continue
+            if ch == '"':
+                in_quotes = not in_quotes
+            i += 1
+    return out
+
+
 def _describe_blocks(e: ValidationError, page_index: int | None = None) -> list[str]:
     """Turn pydantic's errors into lines that name the path, which is what makes them fixable."""
     where = f"page[{page_index}]" if page_index is not None else "page"
@@ -188,7 +240,16 @@ def validate_roadmap_page(payload: dict) -> list[str]:
     for block in roadmaps:
         problems.extend(_roadmap_item_problems(block.items))
     problems.extend(_chat_problem(chat_like_actions(page)))
+    problems.extend(_page_mermaid_problems(page))
     return problems
+
+
+def _page_mermaid_problems(page: Page) -> list[str]:
+    out = []
+    for block in page.blocks:
+        if isinstance(block, Markdown):
+            out.extend(_mermaid_problems(block.content))
+    return out
 
 
 def _roadmap_item_problems(items) -> list[str]:
@@ -243,6 +304,7 @@ def validate_exercises(payload: dict, roadmap: dict | None = None) -> list[str]:
                             f"way for the learner to move on from it -- there is no editor's Submit "
                             f"button here to replace it.")
         problems.extend(_chat_problem(chat_like_actions(page)))
+        problems.extend(f"  page[{index}]: {p.strip()}" for p in _page_mermaid_problems(page))
 
     if isinstance(roadmap, dict):
         items = [

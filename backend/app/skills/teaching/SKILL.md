@@ -43,7 +43,12 @@ a working deliverable.
 - **Why over what.** For every non-obvious line, explain the problem it prevents
   or solves (e.g. "404 not 403 so unknown slugs can't be enumerated").
 - **Show the alternative that was rejected** — briefly — so the choice is
-  understood, not memorized.
+  understood, not memorized. That means naming it in a sentence, not building
+  it: decide the real approach before you write any code, then show exactly
+  one version of each file. Never let the learner watch you draft a file,
+  realize it's wrong, and draft it again — that is not "showing the
+  alternative", it is making them read (and possibly start building against)
+  something you are about to retract.
 - **Predict, then confirm.** Before running/testing, say what should happen
   ("this request should now return 403"). Then run it and compare.
 - **Adapt depth.** Detect the learner's level from their questions/edits:
