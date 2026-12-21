@@ -178,6 +178,13 @@ function App() {
     if (page) setExerciseIndex((previous) => indexRoadmap(page, previous));
   }, [page]);
 
+  // A page swap (roadmap -> an exercise, one exercise -> the next, "Back to roadmap") is a state
+  // update, not a real browser navigation, so nothing resets scroll on its own -- without this, a
+  // long exercise finished at the bottom left the *next* page's bottom in view instead of its top.
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [page]);
+
   // The template list, fetched once the examples screen is first opened -- not before, since a
   // visitor who signs in straight away never needs it.
   useEffect(() => {
