@@ -109,6 +109,13 @@ class LearnSession(Base):
     # moment it is claimed into a real account on sign-in (see auth.py's github_callback), at which
     # point user_id already points at the real owner and this column goes back to null for good.
     guest_token_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # The turn currently running for this session, if any -- set right before the background thread
+    # starts (see routes._start_turn) and cleared once it finishes, success or failure (see
+    # routes._run_turn_in_background). Persisted rather than kept only in the frontend's own memory so
+    # that *any* tab (a reload, a different device, "My projects" in another tab) can discover and
+    # resume watching a turn it did not itself start -- progress.py's in-memory feed already has the
+    # turn's live steps, this is just the pointer to find it by.
+    active_turn_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))
 
@@ -254,7 +261,11 @@ def _ensure_columns() -> None:
     Adds `users.refresh_token_encrypted` and `users.token_expires_at`, both nullable, so every account
     that signed in before these existed reads back as None -- exactly the same as an account whose
     OAuth token simply never expires, which is the only state auth.py treats differently (it refreshes
-    only when `token_expires_at` is set)."""
+    only when `token_expires_at` is set).
+
+    Adds `learn_sessions.active_turn_id` the same way: nullable, so every existing row reads back as
+    None, which is exactly "no turn running right now" -- the only state any of them could be in, since
+    this column did not exist to record one before."""
     inspector = inspect(_engine)
     if "users" in inspector.get_table_names():
         existing_user_cols = {c["name"] for c in inspector.get_columns("users")}
@@ -273,6 +284,8 @@ def _ensure_columns() -> None:
                 conn.exec_driver_sql("ALTER TABLE learn_sessions ADD COLUMN title VARCHAR(300)")
             if "guest_token_hash" not in existing:
                 conn.exec_driver_sql("ALTER TABLE learn_sessions ADD COLUMN guest_token_hash VARCHAR(64)")
+            if "active_turn_id" not in existing:
+                conn.exec_driver_sql("ALTER TABLE learn_sessions ADD COLUMN active_turn_id VARCHAR(64)")
     if "pages" in inspector.get_table_names():
         existing_page_cols = {c["name"] for c in inspector.get_columns("pages")}
         if "request_payload" not in existing_page_cols:

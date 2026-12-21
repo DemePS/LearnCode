@@ -1,7 +1,8 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ApiError,
   GITHUB_LOGIN_URL,
+  answerQuestion,
   continueTemplate,
   getExercise,
   getMe,
@@ -18,6 +19,7 @@ import {
 import { ActivityFeed } from "./components/ActivityFeed";
 import { AdminPanel } from "./components/AdminPanel";
 import { AskAI } from "./components/AskAI";
+import { GlobalQuestionOverlay } from "./components/GlobalQuestionOverlay";
 import { PageRenderer } from "./components/PageRenderer";
 import { EMPTY_INDEX, indexRoadmap, type ExerciseIndex } from "./components/actionLabel";
 import { ProjectList } from "./components/ProjectList";
@@ -233,6 +235,18 @@ function App() {
   // afterwards. Setting it only once the response came back meant the feed mounted for zero frames:
   // React batches the "stop running" update with it, so the feed was never visible at all.
   const [turnId, setTurnId] = useState("");
+  // Which project turnId belongs to, and what to call it in the global question overlay below --
+  // this tab tracks at most one turn at a time (see resumeGeneration and ProjectList's "Start a new
+  // project", both guarded on `running`), so one pair is enough. sessionId can differ from this while
+  // the learner is looking at a *different*, already-finished project -- that is exactly the case
+  // this exists to detect (see the branch below that chooses ActivityFeed vs PageRenderer).
+  const [turnSessionId, setTurnSessionId] = useState<string | null>(null);
+  const [turnLabel, setTurnLabel] = useState("");
+  // The tracked turn's latest unanswered ask_human question, kept up to date by waitForTurn's own
+  // poll regardless of which screen is on-screen -- ActivityFeed polls independently for its own
+  // inline display, this is what drives GlobalQuestionOverlay when that screen isn't the one showing.
+  const [pendingQuestion, setPendingQuestion] = useState<string | null>(null);
+  const [answeringGlobally, setAnsweringGlobally] = useState(false);
   // Shown briefly after the learner cancels a running turn (see handleCancelTurn) -- confirms the
   // click actually did something, since the screen underneath it just quietly reverts to whatever
   // page was there before, with nothing else marking that a cancellation happened.
@@ -241,6 +255,13 @@ function App() {
   // a project to go back to, so it replaces the page rather than covering it. It has a URL (/projects),
   // as every screen does, so a reload keeps the learner on it.
   const [route, setRoute] = useState<Route>(() => routeForPath(window.location.pathname));
+  // A turn that finishes in the background (see applyPage) needs the *current* route, not whatever it
+  // was when the turn started -- the async function that calls applyPage closed over `route` from
+  // that earlier render, which goes stale the moment the learner navigates elsewhere while it waits.
+  const routeRef = useRef(route);
+  useEffect(() => {
+    routeRef.current = route;
+  }, [route]);
   const showProjects = route.screen === "projects";
   const showAdmin = route.screen === "admin";
   // Whether the pre-sign-in screen is showing the examples browser instead of the sign-in pitch --
@@ -505,8 +526,26 @@ function App() {
     // A new project starts on its roadmap, and the URL says so -- so a reload lands there rather
     // than on a bare /projects.
     const next = routeForPage(resultPage, id);
-    navigate(next, replace);
-    setRoute(next);
+    // Only follow the finished turn to its own page when the learner is still on the screen that was
+    // waiting for it (the bare generation view, or this same project). If they navigated to another
+    // project or the project list while it ran, jumping there now would rip them away from whatever
+    // they're doing -- the page is saved regardless, so opening this project later already shows it.
+    const current = routeRef.current;
+    const stillWaitingHere =
+      current.screen === "objective" || ("sessionId" in current && current.sessionId === id);
+    if (stillWaitingHere) {
+      navigate(next, replace);
+      setRoute(next);
+    }
+  }
+
+  /** Ends whatever turn is currently tracked, everywhere it is tracked: the inline feed, the
+   * ProjectList "tap to resume" state, and the global question overlay alike. */
+  function clearTurn() {
+    setRunning(false);
+    setTurnSessionId(null);
+    setTurnLabel("");
+    setPendingQuestion(null);
   }
 
   /** Waits for a backgrounded turn (see api.ts's TurnPending) to actually finish, by polling its
@@ -518,6 +557,12 @@ function App() {
   async function waitForTurn(turnId: string): Promise<{ cancelled: boolean }> {
     while (true) {
       const snap = await getProgress(turnId);
+      // Drives GlobalQuestionOverlay (see the render below): the ONE thing that must reach the
+      // learner regardless of which screen they're on, since the turn is genuinely paused server-side
+      // until this is answered (see progress.py's ask()), not merely busy. ActivityFeed polls the same
+      // endpoint on its own for its inline QuestionPrompt; this is independent of whether it is mounted.
+      const last = snap.steps[snap.steps.length - 1];
+      setPendingQuestion(last?.kind === "question" && !last.answered ? last.text : null);
       // Checked before `done`, not after: a cancelled turn is eventually marked done too (see
       // agent.py's TurnCancelled handling), but by then the caller must already have decided not to
       // fetch-and-apply its page -- the learner asked to leave, and the page it produces is whatever
@@ -538,7 +583,7 @@ function App() {
     } catch (err) {
       setError(messageFor(err));
     } finally {
-      setRunning(false);
+      clearTurn();
     }
   }
 
@@ -556,7 +601,7 @@ function App() {
     } catch (err) {
       setError(messageFor(err));
     } finally {
-      setRunning(false);
+      clearTurn();
     }
   }
 
@@ -570,9 +615,14 @@ function App() {
     // goes out, so the feed is mounted while the request is in flight.
     const turn = newTurnId();
     setTurnId(turn);
+    setTurnLabel(obj);
     setRunning(true);
     try {
       const res = await startSession(obj, turn);
+      // Known the moment the request answers, pending or not -- the row already exists server-side
+      // by then (see routes.start's store.create_session), so there is no window where a turn is
+      // running but turnSessionId still says otherwise.
+      setTurnSessionId(res.session_id);
       if (isPending(res)) {
         // Still running in the background -- waitForTurn (inside finishPendingRoadmap) is its own
         // poll, independent of ActivityFeed's, so there is nothing else to coordinate here.
@@ -580,10 +630,10 @@ function App() {
         return;
       }
       applyPage(res.session_id, res.page, true);
-      setRunning(false);
+      clearTurn();
     } catch (err) {
       setError(messageFor(err));
-      setRunning(false);
+      clearTurn();
     }
   }
 
@@ -598,7 +648,11 @@ function App() {
     // batch it with setRunning(false) and the feed would never be visible.
     const turn = graded ? newTurnId() : "";
     setTurnId(turn);
-    if (graded) setRunning(true);
+    if (graded) {
+      setTurnSessionId(sessionId);
+      setTurnLabel(page?.title ?? "");
+      setRunning(true);
+    }
     setError(null);
     let pending = false;
     try {
@@ -615,7 +669,7 @@ function App() {
     } catch (err) {
       setError(messageFor(err));
     } finally {
-      if (!pending) setRunning(false);
+      if (!pending && graded) clearTurn();
     }
   }
 
@@ -627,9 +681,51 @@ function App() {
    * already there, which reads as "back to where you left off" since `page`/`route` were never
    * replaced in the first place. */
   function handleCancelTurn() {
-    setRunning(false);
+    clearTurn();
     setCancelToast(true);
     window.setTimeout(() => setCancelToast(false), 3000);
+  }
+
+  /** Leaves whatever screen the learner is on for the bare "generating" view, without disturbing a
+   * *different* project's page that may already be loaded (sessionId/page) -- reused by ProjectList's
+   * "tap to resume" and the global overlay's "View full progress", both of which want to watch the
+   * ONE turn this tab tracks regardless of where that was clicked from. */
+  function viewRunningTurn() {
+    setSessionId(null);
+    setPage(null);
+    navigate({ screen: "objective" });
+    setRoute({ screen: "objective" });
+  }
+
+  /** ProjectList's "tap to resume": the generating row clicked may be a turn this tab started itself
+   * earlier (already tracked) or one discovered only through SessionSummary.active_turn_id -- a reload,
+   * or a turn another tab or device started. Either way, the only thing that actually needs doing is
+   * making sure finishPendingRoadmap's poll is running for it; `turnSessionId !== id` guards against
+   * starting a second, redundant poll for a turn this tab is already watching. */
+  function resumeGeneration(id: string, turn: string, label: string) {
+    if (turnSessionId !== id) {
+      setTurnId(turn);
+      setTurnSessionId(id);
+      setTurnLabel(label);
+      setRunning(true);
+      void finishPendingRoadmap(turn, id, true);
+    }
+    viewRunningTurn();
+  }
+
+  /** Answers the tracked turn's pending question from the global overlay (see
+   * GlobalQuestionOverlay), reusing the same endpoint ActivityFeed's own QuestionPrompt calls --
+   * waitForTurn's next poll tick is what actually clears `pendingQuestion` and dismisses the overlay,
+   * not this call directly, since that is the same signal ActivityFeed itself waits for. */
+  async function handleAnswerGlobally(text: string) {
+    setAnsweringGlobally(true);
+    try {
+      await answerQuestion(turnId, text);
+    } catch (err) {
+      setError(messageFor(err));
+    } finally {
+      setAnsweringGlobally(false);
+    }
   }
 
   /** Leave the project list for the project this browser was on, without re-fetching the page it
@@ -684,6 +780,23 @@ function App() {
       window.location.reload();
     }
   }
+
+  // Shown on top of whatever screen below renders, whenever the ONE turn this tab tracks is paused on
+  // a question for a project other than the one on screen right now -- the turn is genuinely stuck
+  // server-side until it is answered (see progress.py's ask()), so it must reach the learner wherever
+  // they are, not only on that project's own screen. Omitted (not merely hidden) from the one branch
+  // below that already shows this inline, via ActivityFeed's own QuestionPrompt -- showing both at once
+  // would answer the same question twice over.
+  const globalQuestionOverlay =
+    pendingQuestion && turnSessionId !== null ? (
+      <GlobalQuestionOverlay
+        projectLabel={turnLabel || "Your project"}
+        question={pendingQuestion}
+        submitting={answeringGlobally}
+        onAnswer={handleAnswerGlobally}
+        onViewProgress={viewRunningTurn}
+      />
+    ) : null;
 
   if (!authChecked) {
     return <div className="shell shell-centered">Loading…</div>;
@@ -906,12 +1019,18 @@ function App() {
         <main>
           <AdminPanel />
         </main>
+        {globalQuestionOverlay}
       </div>
     );
   }
 
   if (resuming) {
-    return <div className="shell shell-centered">Loading your session…</div>;
+    return (
+      <div className="shell shell-centered">
+        Loading your session…
+        {globalQuestionOverlay}
+      </div>
+    );
   }
 
   if (showProjects) {
@@ -952,11 +1071,14 @@ function App() {
           <ProjectList
             currentSessionId={sessionId}
             onOpen={openProject}
+            onResumeGeneration={resumeGeneration}
             onNew={() => {
               startOver();
             }}
+            newDisabled={running}
           />
         </main>
+        {globalQuestionOverlay}
       </div>
     );
   }
@@ -966,6 +1088,19 @@ function App() {
       return (
         <div className="shell shell-centered">
           <ActivityFeed turnId={turnId} active={running} onCancel={handleCancelTurn} />
+          {/* The turn keeps running in the background either way (see finishPendingRoadmap) -- this
+              just lets the learner stop watching it, not stop it; ProjectList's own "tap to resume"
+              row is the way back in. */}
+          <button
+            type="button"
+            className="btn btn-link"
+            onClick={() => {
+              navigate({ screen: "projects" });
+              setRoute({ screen: "projects" });
+            }}
+          >
+            My projects
+          </button>
         </div>
       );
     }
@@ -1010,6 +1145,10 @@ function App() {
   // the roadmap itself, and always sends the same reserved action id (see PAGE_SYSTEM_PROMPT) no
   // matter what action ids the agent invented for its own buttons on this page.
   const onRoadmap = page.blocks.some((b) => b.type === "roadmap");
+  // Whether THIS project's own turn is the one running, as opposed to some other project's turn the
+  // learner merely hasn't finished watching (see turnSessionId above) -- "Back to roadmap" re-reads
+  // this project's own stored page, which only has to wait for the former.
+  const busyHere = running && turnSessionId === sessionId;
 
   return (
     <div className="shell">
@@ -1020,21 +1159,25 @@ function App() {
         onFontScaleChange={setFontScaleIndex}
       >
         {!onRoadmap && (
-          <button className="btn btn-link" onClick={() => handleAction(SHOW_ROADMAP_ACTION)} disabled={busy}>
+          <button className="btn btn-link" onClick={() => handleAction(SHOW_ROADMAP_ACTION)} disabled={busyHere}>
             Back to roadmap
           </button>
         )}
-        <button className="btn btn-link" onClick={() => { navigate({ screen: "projects" }); setRoute({ screen: "projects" }); }} disabled={busy}>
+        {/* Not disabled by busy: watching another project's own turn finish is not a reason to trap
+            the learner on this screen -- see resumeGeneration/viewRunningTurn for the way back to it. */}
+        <button className="btn btn-link" onClick={() => { navigate({ screen: "projects" }); setRoute({ screen: "projects" }); }}>
           My projects
         </button>
-        <button className="btn btn-link" onClick={startOver}>
+        {/* Disabled globally (any turn, not just this project's own): this tab tracks at most one at
+            a time (see turnSessionId), and starting a second here would overwrite that tracking rather
+            than genuinely run alongside it. */}
+        <button className="btn btn-link" onClick={startOver} disabled={busy}>
           Start a new project
         </button>
         {me.is_admin && (
           <button
             className="btn btn-link"
             onClick={() => { navigate({ screen: "admin" }); setRoute({ screen: "admin" }); }}
-            disabled={busy}
           >
             Admin
           </button>
@@ -1056,7 +1199,7 @@ function App() {
               it: the turn is going to replace this whole screen with a new page in under a minute, so
               there is nothing worth reading underneath, and the one thing the learner needs is to see
               it is still going. */}
-          {running ? (
+          {busyHere ? (
             <ActivityFeed
               turnId={turnId}
               active={running}
@@ -1069,17 +1212,20 @@ function App() {
         </main>
         {/* Never beside the roadmap itself -- it already lists every stage as its own content, so a
             second copy next to it would just repeat the page the learner is already looking at. */}
-        {!onRoadmap && !running && (
+        {!onRoadmap && !busyHere && (
           <RoadmapToc index={exerciseIndex} currentAction={page.open_action} onAction={handleAction} />
         )}
       </div>
-      {!busy && <AskAI sessionId={sessionId} page={page} />}
+      {!busyHere && <AskAI sessionId={sessionId} page={page} />}
       <div className="toast-stack">
         <div className={`toast${cancelToast ? " toast-visible" : ""}`}>
           <span className="toast-dot" aria-hidden="true" />
           <span>Generation cancelled.</span>
         </div>
       </div>
+      {/* Only when a *different* project's turn needs an answer -- this project's own would already
+          show inline above via ActivityFeed's QuestionPrompt. */}
+      {turnSessionId !== sessionId && globalQuestionOverlay}
     </div>
   );
 }

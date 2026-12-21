@@ -197,6 +197,43 @@ def test_a_second_turn_while_one_is_still_running_in_the_background_gets_409(cli
         raise AssertionError("the first turn never finished")
 
 
+def test_session_listing_carries_the_active_turn_id_while_a_turn_runs_and_clears_it_after(
+    client, as_user, monkeypatch
+):
+    """SessionSummary.active_turn_id is what lets a tab that did not itself start a turn (a reload,
+    another tab, "My projects" after navigating away) discover and resume watching it -- see
+    store.set_active_turn/clear_active_turn. Set the moment the turn is detached into the background,
+    cleared once it actually finishes; never set at all for a session with no turn in flight."""
+    as_user()
+    monkeypatch.setattr(agent, "_grounding_note", lambda ui: None)
+    monkeypatch.setattr(routes, "_SYNC_GRACE_SECONDS", 0.05)
+    real_run_turn = agent.run_turn
+
+    def slow_run_turn(*args, **kwargs):
+        threading.Event().wait(0.3)
+        return real_run_turn(*args, **kwargs)
+
+    monkeypatch.setattr(agent, "run_turn", slow_run_turn)
+
+    started = client.post("/api/learn/start",
+                          json={"objective": "learn FastAPI", "history": [], "turn_id": "turn-active"})
+    sid = started.json()["session_id"]
+    assert started.json()["pending"] is True
+
+    listing = {row["id"]: row for row in client.get("/api/learn").json()["sessions"]}
+    assert listing[sid]["active_turn_id"] == "turn-active"
+
+    for _ in range(100):
+        if client.get("/api/learn/progress/turn-active").json()["done"]:
+            break
+        threading.Event().wait(0.02)
+    else:
+        raise AssertionError("the turn never finished")
+
+    listing = {row["id"]: row for row in client.get("/api/learn").json()["sessions"]}
+    assert listing[sid]["active_turn_id"] is None
+
+
 def test_the_roadmap_and_exercises_have_their_own_read_only_paths(client, as_user, monkeypatch):
     """GET /roadmap, /exercises and /exercises/{id} answer from stored pages, and can never run a turn.
 
