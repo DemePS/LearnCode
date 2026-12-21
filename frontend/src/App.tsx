@@ -25,6 +25,13 @@ import { EMPTY_INDEX, indexRoadmap, type ExerciseIndex } from "./components/acti
 import { ProjectList } from "./components/ProjectList";
 import { RoadmapToc } from "./components/RoadmapToc";
 import { Md } from "./components/Md";
+import {
+  LANDING_COPY,
+  LANDING_LANGS,
+  LANDING_LANG_STORAGE_KEY,
+  detectLandingLang,
+  type LandingLang,
+} from "./i18n/landing";
 import { previewText } from "./previewText";
 import { navigate, routeForPath, type Route } from "./routes";
 import { isPending, type Me, type Page, type RoadmapBlock, type TemplateSummary } from "./types";
@@ -47,47 +54,26 @@ function goToSignIn() {
   window.location.href = GITHUB_LOGIN_URL;
 }
 
-/** The four steps on the pre-sign-in intro screen: an icon (plain inline SVG -- no image asset or
- * icon library, since nothing here is a screenshot of the real product), a title and the body text.
- * Module scope because the content is static; recreating it on every render would buy nothing. */
-const INTRO_STEPS: { icon: JSX.Element; title: string; text: string }[] = [
-  {
-    icon: (
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
-          strokeLinecap="round" strokeLinejoin="round">
-        <path d="M21 12c0 4.42-4.03 8-9 8-1.08 0-2.11-.17-3.06-.48L4 21l1.07-3.2C3.78 16.5 3 14.33 3 12c0-4.42 4.03-8 9-8s9 3.58 9 8Z" />
-      </svg>
-    ),
-    title: "Tell it what you want to build",
-    text: 'One sentence is enough -- "I want to learn AI engineering with Python", "I want to learn '
-      + 'data engineering on AWS", "I want to learn quantum computing with Rust". It may ask one '
-      + "quick question first, including your experience level, so the project matches where you "
-      + "are.",
-  },
-  {
-    icon: (
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
-          strokeLinecap="round" strokeLinejoin="round">
-        <path d="M9 6h11M9 12h11M9 18h11" />
-        <path d="m4 6 1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2" />
-      </svg>
-    ),
-    title: "An agent designs a real project, broken into exercises",
-    text: "Each one is a hands-on coding task, grounded in real GitHub repositories rather than an "
-      + "invented toy example.",
-  },
-  {
-    icon: (
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
-          strokeLinecap="round" strokeLinejoin="round">
-        <path d="m8 9-4 3 4 3m8-6 4 3-4 3" />
-        <path d="m10.5 16 1.5 1.5L15 14" />
-      </svg>
-    ),
-    title: "You write the code, on your own machine",
-    text: "Every exercise shows you the full project files to copy in, one small change left for "
-      + "you to make yourself, and the real commands to run -- with Ask AI there if you get stuck.",
-  },
+/** The three steps' icons on the pre-sign-in intro screen (plain inline SVG -- no image asset or
+ * icon library, since nothing here is a screenshot of the real product), language-independent and so
+ * kept apart from their title/text, which come from i18n/landing.ts and are zipped with these by
+ * position (see INTRO_STEPS's render below). Module scope because the content is static; recreating
+ * it on every render would buy nothing. */
+const INTRO_ICONS: JSX.Element[] = [
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
+      strokeLinecap="round" strokeLinejoin="round">
+    <path d="M21 12c0 4.42-4.03 8-9 8-1.08 0-2.11-.17-3.06-.48L4 21l1.07-3.2C3.78 16.5 3 14.33 3 12c0-4.42 4.03-8 9-8s9 3.58 9 8Z" />
+  </svg>,
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
+      strokeLinecap="round" strokeLinejoin="round">
+    <path d="M9 6h11M9 12h11M9 18h11" />
+    <path d="m4 6 1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2" />
+  </svg>,
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
+      strokeLinecap="round" strokeLinejoin="round">
+    <path d="m8 9-4 3 4 3m8-6 4 3-4 3" />
+    <path d="m10.5 16 1.5 1.5L15 14" />
+  </svg>,
 ];
 
 const SESSION_STORAGE_KEY = "learncode.session_id";
@@ -222,6 +208,17 @@ function App() {
     document.documentElement.style.fontSize = `${FONT_SCALES[fontScaleIndex] * 16}px`;
     localStorage.setItem(FONT_SCALE_STORAGE_KEY, String(fontScaleIndex));
   }, [fontScaleIndex]);
+  // The pre-sign-in landing pitch's own language -- see i18n/landing.ts. Detected once at mount
+  // (browser language, or a saved prior choice), then only ever changed by the switcher on that
+  // screen; nothing else in the app reads this.
+  const [landingLang, setLandingLang] = useState<LandingLang>(detectLandingLang);
+  useEffect(() => {
+    try {
+      localStorage.setItem(LANDING_LANG_STORAGE_KEY, landingLang);
+    } catch {
+      // Private browsing / blocked storage -- the choice just does not survive a reload.
+    }
+  }, [landingLang]);
   const [sessionId, setSessionId] = useState<string | null>(() =>
     localStorage.getItem(SESSION_STORAGE_KEY),
   );
@@ -948,6 +945,7 @@ function App() {
         </div>
       );
     }
+    const landingCopy = LANDING_COPY[landingLang];
     return (
       <div className="shell shell-centered shell-intro">
         <div className="intro-orb intro-orb-a" aria-hidden="true" />
@@ -956,21 +954,34 @@ function App() {
            target="_blank" rel="noreferrer">
           Photo by Wallboat (CC0)
         </a>
+        <div className="intro-lang-switch" role="group" aria-label="Language">
+          {LANDING_LANGS.map(({ code, label }) => (
+            <button
+              key={code}
+              type="button"
+              className={`intro-lang-btn${code === landingLang ? " active" : ""}`}
+              onClick={() => setLandingLang(code)}
+              aria-pressed={code === landingLang}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
         <div className="signin intro">
           <h1>LearnCode</h1>
-          <p className="intro-tagline">Save yourself from tutorial hell.</p>
-          <p>Here's how it works:</p>
+          <p className="intro-tagline">{landingCopy.tagline}</p>
+          <p>{landingCopy.howItWorks}</p>
           <ul className="intro-steps">
-            {INTRO_STEPS.map((step) => (
+            {landingCopy.steps.map((step, i) => (
               <li key={step.title}>
-                <span className="intro-icon" aria-hidden="true">{step.icon}</span>
+                <span className="intro-icon" aria-hidden="true">{INTRO_ICONS[i]}</span>
                 <span>
                   <strong>{step.title}.</strong> {step.text}
                 </span>
               </li>
             ))}
           </ul>
-          <a className="btn btn-primary" href={GITHUB_LOGIN_URL}>Sign in with GitHub</a>
+          <a className="btn btn-primary" href={GITHUB_LOGIN_URL}>{landingCopy.signIn}</a>
           <button
             type="button"
             className="btn btn-soft"
@@ -979,7 +990,7 @@ function App() {
               setRoute({ screen: "examples" });
             }}
           >
-            See some examples first
+            {landingCopy.seeExamples}
           </button>
         </div>
       </div>
