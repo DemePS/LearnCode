@@ -534,6 +534,41 @@ main {
   color: rgba(255, 255, 255, 0.6);
 }
 
+/* Fixed light-on-dark, same reasoning as .intro-credit and .signin.intro's own hardcoded colors:
+   this sits on the same dark photo background regardless of the app's own theme toggle (which this
+   screen doesn't even show a control for). */
+.intro-lang-switch {
+  position: absolute;
+  z-index: 2;
+  top: 16px;
+  right: 16px;
+  display: flex;
+  gap: 2px;
+}
+
+.intro-lang-btn {
+  border: none;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.55);
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  padding: 5px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.intro-lang-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.intro-lang-btn.active {
+  background: rgba(91, 140, 255, 0.3);
+  color: #fff;
+}
+
 .intro-orb {
   position: absolute;
   z-index: 0;
