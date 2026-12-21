@@ -129,18 +129,23 @@ function TopBar({
   onToggleTheme,
   fontScaleIndex,
   onFontScaleChange,
+  onContact,
 }: {
   children?: ReactNode;
   theme: Theme;
   onToggleTheme: () => void;
   fontScaleIndex: number;
   onFontScaleChange: (index: number) => void;
+  onContact: () => void;
 }) {
   return (
     <header className="topbar">
       <span className="brand">LearnCode</span>
       <div className="topbar-actions">
         {children}
+        <button type="button" className="btn btn-link" onClick={onContact}>
+          Contact
+        </button>
         <div className="font-scale-group" role="group" aria-label="Text size">
           <button
             type="button"
@@ -704,6 +709,7 @@ function App() {
           onToggleTheme={() => setTheme((t) => (t === "light" ? "dark" : "light"))}
           fontScaleIndex={fontScaleIndex}
           onFontScaleChange={setFontScaleIndex}
+          onContact={() => { navigate({ screen: "contact" }); setRoute({ screen: "contact" }); }}
         >
           <button
             className="btn btn-link"
@@ -778,6 +784,7 @@ function App() {
             onToggleTheme={() => setTheme((t) => (t === "light" ? "dark" : "light"))}
             fontScaleIndex={fontScaleIndex}
             onFontScaleChange={setFontScaleIndex}
+            onContact={() => { navigate({ screen: "contact" }); setRoute({ screen: "contact" }); }}
           >
             <button
               className="btn btn-link"
@@ -965,6 +972,7 @@ function App() {
           onToggleTheme={() => setTheme((t) => (t === "light" ? "dark" : "light"))}
           fontScaleIndex={fontScaleIndex}
           onFontScaleChange={setFontScaleIndex}
+          onContact={() => { navigate({ screen: "contact" }); setRoute({ screen: "contact" }); }}
         >
           {(sessionId || page) && (
             <button className="btn btn-link" onClick={backToProject}>
@@ -1006,6 +1014,7 @@ function App() {
           onToggleTheme={() => setTheme((t) => (t === "light" ? "dark" : "light"))}
           fontScaleIndex={fontScaleIndex}
           onFontScaleChange={setFontScaleIndex}
+          onContact={() => { navigate({ screen: "contact" }); setRoute({ screen: "contact" }); }}
         >
           {/* Only offered when there is a project to go back to: with none, the list is already the
               whole screen and the button would point at nothing. */}
@@ -1102,6 +1111,7 @@ function App() {
         onToggleTheme={() => setTheme((t) => (t === "light" ? "dark" : "light"))}
         fontScaleIndex={fontScaleIndex}
         onFontScaleChange={setFontScaleIndex}
+        onContact={() => { navigate({ screen: "contact" }); setRoute({ screen: "contact" }); }}
       >
         {!onRoadmap && (
           <button className="btn btn-link" onClick={() => handleAction(SHOW_ROADMAP_ACTION)} disabled={busy}>
