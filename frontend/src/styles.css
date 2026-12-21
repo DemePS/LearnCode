@@ -776,7 +776,11 @@ main {
   height: 40px;
   border-radius: 12px;
   background: rgba(91, 140, 255, 0.15);
-  color: var(--accent);
+  /* Fixed, not var(--accent): this hero sits on the same dark photo background regardless of the
+     app's own theme (see .signin.intro above), but --accent now follows that theme too -- in light
+     mode it resolved to the forest-green accent, nearly invisible on this box's blue-tinted dark
+     fill. #5b8cff is the same fixed blue the box's own background and .btn-primary's gradient use. */
+  color: #5b8cff;
   animation: intro-icon-pulse 3s ease-in-out infinite;
 }
 
