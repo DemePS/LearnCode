@@ -965,7 +965,7 @@ function App() {
     if (running) {
       return (
         <div className="shell shell-centered">
-          <ActivityFeed turnId={turnId} active={running} />
+          <ActivityFeed turnId={turnId} active={running} onCancel={handleCancelTurn} />
         </div>
       );
     }
