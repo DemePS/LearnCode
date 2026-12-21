@@ -196,12 +196,3 @@ export function askQuestion(
   }).then(asJson<AskResponse>);
 }
 
-/** The contact page's own form. No auth, no session -- it works the same whether or not the visitor
- * has signed in. */
-export function sendContact(name: string, email: string, message: string): Promise<{ ok: boolean }> {
-  return fetch("/api/contact", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name, email, message }),
-  }).then(asJson<{ ok: boolean }>);
-}

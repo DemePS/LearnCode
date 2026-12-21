@@ -13,7 +13,6 @@ import {
   listTemplates,
   logout,
   sendAction,
-  sendContact,
   startSession,
 } from "./api";
 import { ActivityFeed } from "./components/ActivityFeed";
@@ -129,23 +128,18 @@ function TopBar({
   onToggleTheme,
   fontScaleIndex,
   onFontScaleChange,
-  onContact,
 }: {
   children?: ReactNode;
   theme: Theme;
   onToggleTheme: () => void;
   fontScaleIndex: number;
   onFontScaleChange: (index: number) => void;
-  onContact: () => void;
 }) {
   return (
     <header className="topbar">
       <span className="brand">LearnCode</span>
       <div className="topbar-actions">
         {children}
-        <button type="button" className="btn btn-link" onClick={onContact}>
-          Contact
-        </button>
         <div className="font-scale-group" role="group" aria-label="Text size">
           <button
             type="button"
@@ -202,15 +196,6 @@ function App() {
   // "Continue with this roadmap" is a real POST (see continueTemplate), not a plain navigation, so
   // it needs its own busy flag to disable the button while it's in flight.
   const [continuing, setContinuing] = useState(false);
-  // The contact form's own fields and submit state -- kept here rather than in a separate component
-  // for the same reason the examples screen's state is (see above): one component already owns every
-  // other screen's state, and a form with three fields does not earn a second place to look.
-  const [contactName, setContactName] = useState("");
-  const [contactEmail, setContactEmail] = useState("");
-  const [contactMessage, setContactMessage] = useState("");
-  const [contactSending, setContactSending] = useState(false);
-  const [contactSent, setContactSent] = useState(false);
-  const [contactError, setContactError] = useState<string | null>(null);
   // Persisted across visits the same way the session id is: a returning learner should not have to
   // re-pick either every time. Defaults to light (the new "Confident Journal" look) rather than the
   // system's own light/dark preference -- an explicit choice here, not inherited from the OS, is what
@@ -260,9 +245,6 @@ function App() {
   // reload lands on it instead of bouncing back to the sign-in pitch; the sub-state below (which
   // template, which exercise is open) is still a free look and is not itself persisted.
   const showExamples = route.screen === "examples";
-  // Its own screen too (/contact) -- a static page, reached from the landing page's own footer link,
-  // that needs no project and no sign-in, the same way "objective" itself needs neither.
-  const showContact = route.screen === "contact";
   // The roadmap's exercises, kept as the learner moves. Derived from `page` in one place rather than at
   // every setPage, because the pages that need it most (an exercise page) are the ones that carry no
   // roadmap: it is what lets the "move on" button's own open_action read as "Exercise 6: ..." there.
@@ -473,8 +455,7 @@ function App() {
       next.screen === "objective" ||
       next.screen === "projects" ||
       next.screen === "admin" ||
-      next.screen === "examples" ||
-      next.screen === "contact"
+      next.screen === "examples"
     )
       return;
     setResuming(true);
@@ -670,23 +651,6 @@ function App() {
     }
   }
 
-  async function handleContactSubmit(e: FormEvent) {
-    e.preventDefault();
-    setContactSending(true);
-    setContactError(null);
-    try {
-      await sendContact(contactName.trim(), contactEmail.trim(), contactMessage.trim());
-      setContactSent(true);
-      setContactName("");
-      setContactEmail("");
-      setContactMessage("");
-    } catch (err) {
-      setContactError(messageFor(err));
-    } finally {
-      setContactSending(false);
-    }
-  }
-
   async function handleSignOut() {
     try {
       await logout();
@@ -699,74 +663,6 @@ function App() {
 
   if (!authChecked) {
     return <div className="shell shell-centered">Loading…</div>;
-  }
-
-  if (showContact) {
-    return (
-      <div className="shell shell-centered">
-        <TopBar
-          theme={theme}
-          onToggleTheme={() => setTheme((t) => (t === "light" ? "dark" : "light"))}
-          fontScaleIndex={fontScaleIndex}
-          onFontScaleChange={setFontScaleIndex}
-          onContact={() => { navigate({ screen: "contact" }); setRoute({ screen: "contact" }); }}
-        >
-          <button
-            className="btn btn-link"
-            onClick={() => {
-              const back = me ? { screen: "projects" as const } : { screen: "objective" as const };
-              navigate(back);
-              setRoute(back);
-            }}
-          >
-            ← Back
-          </button>
-        </TopBar>
-        <main>
-          <h1>Contact</h1>
-          <p>Questions, bug reports, feedback -- all welcome.</p>
-          {contactSent ? (
-            <p className="contact-sent">Sent -- thanks, we'll get back to you.</p>
-          ) : (
-            <form className="contact-form" onSubmit={handleContactSubmit}>
-              <label>
-                Name (optional)
-                <input
-                  type="text"
-                  value={contactName}
-                  onChange={(e) => setContactName(e.target.value)}
-                  disabled={contactSending}
-                />
-              </label>
-              <label>
-                Your email
-                <input
-                  type="email"
-                  required
-                  value={contactEmail}
-                  onChange={(e) => setContactEmail(e.target.value)}
-                  disabled={contactSending}
-                />
-              </label>
-              <label>
-                Message
-                <textarea
-                  required
-                  rows={5}
-                  value={contactMessage}
-                  onChange={(e) => setContactMessage(e.target.value)}
-                  disabled={contactSending}
-                />
-              </label>
-              {contactError && <p className="error">{contactError}</p>}
-              <button type="submit" className="btn btn-primary" disabled={contactSending}>
-                {contactSending ? "Sending…" : "Send"}
-              </button>
-            </form>
-          )}
-        </main>
-      </div>
-    );
   }
 
   if (!me) {
@@ -784,7 +680,6 @@ function App() {
             onToggleTheme={() => setTheme((t) => (t === "light" ? "dark" : "light"))}
             fontScaleIndex={fontScaleIndex}
             onFontScaleChange={setFontScaleIndex}
-            onContact={() => { navigate({ screen: "contact" }); setRoute({ screen: "contact" }); }}
           >
             <button
               className="btn btn-link"
@@ -949,16 +844,6 @@ function App() {
           >
             See some examples first
           </button>
-          <button
-            type="button"
-            className="btn btn-link"
-            onClick={() => {
-              navigate({ screen: "contact" });
-              setRoute({ screen: "contact" });
-            }}
-          >
-            Contact
-          </button>
         </div>
       </div>
     );
@@ -972,7 +857,6 @@ function App() {
           onToggleTheme={() => setTheme((t) => (t === "light" ? "dark" : "light"))}
           fontScaleIndex={fontScaleIndex}
           onFontScaleChange={setFontScaleIndex}
-          onContact={() => { navigate({ screen: "contact" }); setRoute({ screen: "contact" }); }}
         >
           {(sessionId || page) && (
             <button className="btn btn-link" onClick={backToProject}>
@@ -1014,7 +898,6 @@ function App() {
           onToggleTheme={() => setTheme((t) => (t === "light" ? "dark" : "light"))}
           fontScaleIndex={fontScaleIndex}
           onFontScaleChange={setFontScaleIndex}
-          onContact={() => { navigate({ screen: "contact" }); setRoute({ screen: "contact" }); }}
         >
           {/* Only offered when there is a project to go back to: with none, the list is already the
               whole screen and the button would point at nothing. */}
@@ -1111,7 +994,6 @@ function App() {
         onToggleTheme={() => setTheme((t) => (t === "light" ? "dark" : "light"))}
         fontScaleIndex={fontScaleIndex}
         onFontScaleChange={setFontScaleIndex}
-        onContact={() => { navigate({ screen: "contact" }); setRoute({ screen: "contact" }); }}
       >
         {!onRoadmap && (
           <button className="btn btn-link" onClick={() => handleAction(SHOW_ROADMAP_ACTION)} disabled={busy}>

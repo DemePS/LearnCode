@@ -42,7 +42,7 @@ export function AskAI({ sessionId, page }: { sessionId: string; page?: Page | nu
   }
 
   return (
-    <div className="ask-ai">
+    <div className={open ? "ask-ai ask-ai-open" : "ask-ai"}>
       <button
         className="ask-ai-header"
         onClick={() => setOpen((v) => !v)}
