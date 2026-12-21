@@ -958,7 +958,9 @@ function App() {
             One sentence is enough -- e.g. "build a URL shortener in Python" or "learn React by
             building a Kanban board". An agent will design a real, GitHub-grounded project and
             break it into exercises you build one component at a time -- it may ask a quick
-            question first if your objective leaves something important open.
+            question first if your objective leaves something important open. The course itself
+            can be written in English, French, Spanish, German, or any other language -- just say
+            so (or write your objective in that language).
           </p>
           <textarea
             value={objective}
