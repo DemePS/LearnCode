@@ -7,6 +7,7 @@ dist/
 .env
 backend/data/
 tsconfig.tsbuildinfo
+.superdesign/
 
 # Terraform state holds the RDS password in plaintext -- never committed.
 infra/terraform/.terraform/
