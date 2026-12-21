@@ -873,7 +873,7 @@ function App() {
                 </div>
               ) : openExercise ? (
                 <div className="intro-examples-exercise">
-                  <div className="intro-examples-exercise-title">{openExercise.title}</div>
+                  <h1 className="intro-examples-exercise-title">{openExercise.title}</h1>
                   <div className="block block-markdown">
                     <Md>{markdownOf(openExercise)}</Md>
                   </div>
@@ -888,7 +888,7 @@ function App() {
               ) : current && roadmapBlock && exampleRoadmapPage ? (
                 <>
                   <div className="intro-examples-level">{current.level}</div>
-                  <h2>{exampleRoadmapPage.title}</h2>
+                  <h1>{exampleRoadmapPage.title}</h1>
                   {exampleRoadmapPage.subtitle && (
                     <p className="page-subtitle">{exampleRoadmapPage.subtitle}</p>
                   )}
