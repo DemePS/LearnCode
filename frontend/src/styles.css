@@ -1,13 +1,46 @@
+/* Light is the default theme ("Confident Journal" -- warm paper tones, a single forest-green
+   accent). Dark mode (below) is the app's *original* palette, kept byte-for-byte: anyone who had it
+   open before this redesign sees no change at all when they pick dark, only when they pick light. */
 :root {
+  --bg: #fcfaf7;
+  --panel: #ffffff;
+  --panel-2: #f3f1ec;
+  --border: #e2e1de;
+  --text: #1a1a1a;
+  --muted: #6b6b6b;
+  --accent: #1a4332;
+  --accent-text: #1a4332;
+  --good: #1f7a4d;
+  --bad: #c0362c;
+  /* Light/dark pair for an overlay that must work on *either* theme's own base surface (a hover
+     tint, a translucent border) -- a hardcoded rgba(255,255,255,…) only ever looked right against
+     the old dark-only background, so every such rule below now reads one of these instead. */
+  --overlay-faint: rgba(0, 0, 0, 0.03);
+  --overlay-weak: rgba(0, 0, 0, 0.05);
+  --overlay-strong: rgba(0, 0, 0, 0.09);
+  --code-bg: #f3f1ec;
+  --panel-translucent: rgba(255, 255, 255, 0.82);
+  --font-display: "Space Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-body: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family: var(--font-body);
+}
+
+[data-theme="dark"] {
   --bg: #0f1115;
   --panel: #171a21;
+  --panel-2: #1b1f29;
   --border: #2a2e38;
   --text: #e6e8eb;
   --muted: #9aa1ac;
   --accent: #5b8cff;
+  --accent-text: #5b8cff;
   --good: #3ecf8e;
   --bad: #e5565a;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --overlay-faint: rgba(255, 255, 255, 0.03);
+  --overlay-weak: rgba(255, 255, 255, 0.07);
+  --overlay-strong: rgba(255, 255, 255, 0.2);
+  --code-bg: #0b0d12;
+  --panel-translucent: rgba(23, 26, 33, 0.75);
 }
 
 * {
@@ -18,6 +51,11 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
+}
+
+h1, h2, h3, h4 {
+  font-family: var(--font-display);
+  letter-spacing: -0.01em;
 }
 
 .shell {
@@ -41,7 +79,7 @@ body {
   gap: 16px;
   flex-wrap: wrap;
   padding: 14px 24px;
-  background: rgba(23, 26, 33, 0.9);
+  background: var(--panel-translucent);
   backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--border);
 }
@@ -79,7 +117,7 @@ body {
 }
 
 .topbar-actions .btn-link:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.07);
+  background: var(--overlay-weak);
   color: var(--text);
 }
 
@@ -98,6 +136,25 @@ body {
   padding: 6px 12px;
 }
 
+.font-scale-group {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.font-scale-btn {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 0.8rem;
+}
+
+.theme-toggle {
+  font-size: 1rem;
+  line-height: 1;
+  padding: 7px 10px;
+  border-radius: 999px;
+}
+
 .topbar-signout:hover:not(:disabled) {
   color: var(--bad);
   background: rgba(229, 86, 90, 0.14);
@@ -107,6 +164,105 @@ main {
   max-width: 840px;
   margin: 0 auto;
   padding: 32px 24px 120px;
+}
+
+/* The project/exercise screen's own wider wrapper, holding <main> beside the roadmap TOC rail (see
+   RoadmapToc.tsx) -- every other screen still centers a bare <main> on its own, unaffected. */
+.project-layout {
+  display: flex;
+  align-items: flex-start;
+  gap: 32px;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 0 24px;
+}
+
+.project-layout main {
+  max-width: none;
+  flex: 1;
+  min-width: 0;
+  padding: 32px 0 120px;
+}
+
+.roadmap-toc {
+  position: sticky;
+  top: 90px;
+  flex: none;
+  width: 240px;
+  padding: 32px 0;
+}
+
+.roadmap-toc-label {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 0.78rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 12px;
+}
+
+.roadmap-toc ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.roadmap-toc-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: none;
+  border-radius: 6px;
+  padding: 8px 10px;
+  cursor: pointer;
+  color: var(--text);
+  font: inherit;
+}
+
+.roadmap-toc-item:hover {
+  background: var(--overlay-faint);
+}
+
+.roadmap-toc-item.current {
+  background: var(--overlay-weak);
+  color: var(--accent-text);
+}
+
+.roadmap-toc-num {
+  font-family: var(--font-display);
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--muted);
+  padding-top: 2px;
+  flex: none;
+}
+
+.roadmap-toc-item.current .roadmap-toc-num {
+  color: var(--accent-text);
+}
+
+.roadmap-toc-title {
+  font-size: 0.85rem;
+  line-height: 1.35;
+}
+
+@media (max-width: 900px) {
+  .project-layout {
+    flex-direction: column;
+  }
+
+  .roadmap-toc {
+    position: static;
+    width: 100%;
+    padding: 0 0 16px;
+  }
 }
 
 /* The two screens a learner sees before a session exists -- the objective form and the clarifying
@@ -300,8 +456,11 @@ main {
   margin-bottom: 12px;
 }
 
+/* Fixed, not theme-dependent: this card always sits over the same dark photo (see .shell-intro
+   below), regardless of which theme the learner picked, so its own text stays a fixed light color
+   rather than following --text/--muted, which now flip with the theme. */
 .signin p {
-  color: var(--muted);
+  color: #c7cad1;
   margin-bottom: 20px;
 }
 
@@ -386,7 +545,7 @@ main {
 
 .signin.intro h1 {
   font-size: 2.1rem;
-  background: linear-gradient(90deg, var(--text), var(--accent));
+  background: linear-gradient(90deg, #f2f3f5, #5b8cff);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -409,7 +568,7 @@ main {
 }
 
 .intro-tagline {
-  color: var(--text);
+  color: #f2f3f5;
   font-weight: 600;
   font-size: 1.05rem;
   margin-top: -4px;
@@ -419,7 +578,7 @@ main {
   margin: 0 0 24px;
   padding: 0;
   list-style: none;
-  color: var(--muted);
+  color: #c7cad1;
 }
 
 .intro-steps li {
@@ -454,7 +613,7 @@ main {
 }
 
 .intro-examples-tab {
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--overlay-weak);
   border: 1px solid var(--border);
   color: var(--muted);
   border-radius: 999px;
@@ -465,7 +624,7 @@ main {
 }
 
 .intro-examples-tab:hover:not(.active) {
-  border-color: rgba(255, 255, 255, 0.2);
+  border-color: var(--overlay-strong);
   color: var(--text);
 }
 
@@ -480,7 +639,7 @@ main {
 }
 
 .intro-examples .roadmap-item {
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--overlay-faint);
 }
 
 .intro-examples-level {
@@ -526,7 +685,7 @@ main {
 }
 
 .intro-examples-locked {
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--overlay-faint);
   border: 1px solid var(--border);
   border-radius: 8px;
   padding: 18px 16px;
@@ -539,7 +698,7 @@ main {
 }
 
 .intro-examples-exercise {
-  background: rgba(255, 255, 255, 0.03);
+  background: var(--overlay-faint);
   border: 1px solid var(--border);
   border-radius: 8px;
   padding: 16px;
@@ -568,7 +727,7 @@ main {
 }
 
 .intro-steps strong {
-  color: var(--text);
+  color: #f2f3f5;
 }
 
 .intro-icon {
@@ -593,15 +752,25 @@ main {
   height: 20px;
 }
 
-.signin.intro .btn {
+/* :not(.btn-link) -- a plain text link (the "Contact" link below "See some examples first") is not
+   one of this hero's two big gradient actions; without this exclusion it was swept into the same
+   full-width block styling, and its own zeroed margin (see .btn-link) then collapsed it flush
+   against the button above with no visible gap at all. */
+.signin.intro .btn:not(.btn-link) {
   display: block;
   width: 100%;
-  background: linear-gradient(90deg, var(--accent), #a855f7);
+  background: linear-gradient(90deg, #5b8cff, #a855f7);
+  color: #fff;
   font-weight: 600;
   transition: transform 0.15s ease, box-shadow 0.15s ease;
 }
 
-.signin.intro .btn:hover {
+.signin.intro .btn-link {
+  margin-top: 14px;
+  color: #c7cad1;
+}
+
+.signin.intro .btn:not(.btn-link):hover {
   transform: translateY(-1px);
   box-shadow: 0 8px 24px rgba(91, 140, 255, 0.35);
 }
@@ -952,7 +1121,7 @@ main {
   justify-content: center;
   margin: 16px 0;
   padding: 16px;
-  background: #0b0d12;
+  background: var(--code-bg);
   border: 1px solid var(--border);
   border-radius: 8px;
   overflow-x: auto;
@@ -1060,7 +1229,7 @@ main {
 }
 
 .block-markdown strong {
-  color: #fff;
+  color: var(--text);
   font-weight: 650;
 }
 
@@ -1104,7 +1273,7 @@ main {
    filling a whole block, so the pre and the code inside it are reset here. */
 .block-markdown pre {
   position: relative;
-  background: #0b0d12;
+  background: var(--code-bg);
   border: 1px solid var(--border);
   border-radius: 8px;
   padding: 12px 14px;
@@ -1225,9 +1394,9 @@ main {
   right: 0;
   bottom: 0;
   z-index: 50;
-  background: rgba(23, 26, 33, 0.75);
+  background: var(--panel-translucent);
   backdrop-filter: blur(14px);
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-top: 1px solid var(--overlay-strong);
   box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.35);
   display: flex;
   flex-direction: column;
