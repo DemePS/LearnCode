@@ -233,6 +233,10 @@ function App() {
   // afterwards. Setting it only once the response came back meant the feed mounted for zero frames:
   // React batches the "stop running" update with it, so the feed was never visible at all.
   const [turnId, setTurnId] = useState("");
+  // Shown briefly after the learner cancels a running turn (see handleCancelTurn) -- confirms the
+  // click actually did something, since the screen underneath it just quietly reverts to whatever
+  // page was there before, with nothing else marking that a cancellation happened.
+  const [cancelToast, setCancelToast] = useState(false);
   // The project list is a screen of its own, not a panel over the roadmap: it is where a learner picks
   // a project to go back to, so it replaces the page rather than covering it. It has a URL (/projects),
   // as every screen does, so a reload keeps the learner on it.
@@ -511,10 +515,15 @@ function App() {
    * ActivityFeed's own poll ticks. Resolves once the feed reports done; the caller still has to fetch
    * the page itself (this never returns page content), but by then routes.py's
    * _run_turn_in_background has already persisted it, so that fetch is guaranteed to find it. */
-  async function waitForTurn(turnId: string): Promise<void> {
+  async function waitForTurn(turnId: string): Promise<{ cancelled: boolean }> {
     while (true) {
       const snap = await getProgress(turnId);
-      if (snap.done) return;
+      // Checked before `done`, not after: a cancelled turn is eventually marked done too (see
+      // agent.py's TurnCancelled handling), but by then the caller must already have decided not to
+      // fetch-and-apply its page -- the learner asked to leave, and the page it produces is whatever
+      // half-finished thing it was doing when it noticed, not something to show.
+      if (snap.cancelled) return { cancelled: true };
+      if (snap.done) return { cancelled: false };
       await new Promise((resolve) => setTimeout(resolve, 600));
     }
   }
@@ -522,7 +531,8 @@ function App() {
   /** What runs once a turn that answered with a TurnPending marker (see api.ts) actually finishes. */
   async function finishPendingTurn(turnId: string, id: string, replace: boolean) {
     try {
-      await waitForTurn(turnId);
+      const { cancelled } = await waitForTurn(turnId);
+      if (cancelled) return;
       const res = await getSession(id);
       applyPage(id, res.page, replace);
     } catch (err) {
@@ -539,7 +549,8 @@ function App() {
    * checks open_action before the roadmap block. */
   async function finishPendingRoadmap(turnId: string, id: string, replace: boolean) {
     try {
-      await waitForTurn(turnId);
+      const { cancelled } = await waitForTurn(turnId);
+      if (cancelled) return;
       const res = await getRoadmap(id);
       applyPage(id, res.page, replace);
     } catch (err) {
@@ -606,6 +617,19 @@ function App() {
     } finally {
       if (!pending) setRunning(false);
     }
+  }
+
+  /** Runs once ActivityFeed has told the backend to stop the turn and the learner has seen that
+   * confirmed. The turn was told to stop, not killed outright (see progress.cancel), so
+   * finishPendingTurn/finishPendingRoadmap's own poll may still be in flight -- their `cancelled`
+   * check (see waitForTurn) is what stops them from later overwriting `page` with whatever the turn
+   * was doing when it noticed. This just takes the feed off-screen and shows the page that was
+   * already there, which reads as "back to where you left off" since `page`/`route` were never
+   * replaced in the first place. */
+  function handleCancelTurn() {
+    setRunning(false);
+    setCancelToast(true);
+    window.setTimeout(() => setCancelToast(false), 3000);
   }
 
   /** Leave the project list for the project this browser was on, without re-fetching the page it
@@ -1033,7 +1057,12 @@ function App() {
               there is nothing worth reading underneath, and the one thing the learner needs is to see
               it is still going. */}
           {running ? (
-            <ActivityFeed turnId={turnId} active={running} title="Working on it" />
+            <ActivityFeed
+              turnId={turnId}
+              active={running}
+              title="Working on it"
+              onCancel={handleCancelTurn}
+            />
           ) : (
             <PageRenderer page={page} onAction={handleAction} submitting={busy} index={exerciseIndex} />
           )}
@@ -1045,6 +1074,12 @@ function App() {
         )}
       </div>
       {!busy && <AskAI sessionId={sessionId} page={page} />}
+      <div className="toast-stack">
+        <div className={`toast${cancelToast ? " toast-visible" : ""}`}>
+          <span className="toast-dot" aria-hidden="true" />
+          <span>Generation cancelled.</span>
+        </div>
+      </div>
     </div>
   );
 }

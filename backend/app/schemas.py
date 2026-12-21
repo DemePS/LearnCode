@@ -54,6 +54,11 @@ class ProgressResponse(BaseModel):
 
     steps: list[ProgressStep] = []
     done: bool = False
+    # True once the learner has asked to cancel this turn (see progress.cancel()). Set as soon as the
+    # request arrives, independently of `done`: the worker thread may still be mid-tool-call for a
+    # moment after this turns true, so the frontend can stop showing "Working on it" and navigate away
+    # immediately rather than waiting for the backend to actually unwind.
+    cancelled: bool = False
 
 
 class PageResponse(BaseModel):

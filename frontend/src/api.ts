@@ -82,6 +82,16 @@ export function answerQuestion(turnId: string, answer: string): Promise<{ ok: bo
   }).then(asJson<{ ok: boolean }>);
 }
 
+/** Asks the backend to stop a running turn (see routes.py's cancel_turn for how little that can
+ * promise: the worker notices at its next tool call, not instantly). Fire-and-forget from the
+ * caller's point of view -- the frontend stops showing "Working on it" and navigates away the
+ * moment this resolves, rather than waiting for the turn to actually finish unwinding. */
+export function cancelTurn(turnId: string): Promise<{ ok: boolean }> {
+  return fetch(`/api/learn/progress/${encodeURIComponent(turnId)}/cancel`, {
+    method: "POST",
+  }).then(asJson<{ ok: boolean }>);
+}
+
 export function getSession(sessionId: string): Promise<PageResponse> {
   return fetch(`/api/learn/${sessionId}`).then(asPageResponse);
 }

@@ -180,7 +180,20 @@ async def turn_progress(turn_id: str, user: User | None = Depends(optional_user)
     snap = progress.snapshot(turn_id, user.id if user is not None else None)
     if snap is None:
         return ProgressResponse(steps=[], done=True)
-    return ProgressResponse(steps=snap["steps"], done=snap["done"])
+    return ProgressResponse(steps=snap["steps"], done=snap["done"], cancelled=snap["cancelled"])
+
+
+@router.post("/progress/{turn_id}/cancel")
+async def cancel_turn(turn_id: str, user: User = Depends(current_user)) -> dict:
+    """Asks a running turn to stop (see progress.cancel() for how little that can promise: the worker
+    notices at its next tool call, not instantly). 404 for a turn with no recorded owner or someone
+    else's, same reasoning as answer_turn_question. Not an error if the turn already finished or was
+    already cancelled -- the frontend calls this once the learner confirms, regardless of whether a
+    last-second finish raced it, so that race must not surface as a failure."""
+    if not progress.owns(turn_id, user.id):
+        raise HTTPException(404, "No such turn")
+    progress.cancel(turn_id)
+    return {"ok": True}
 
 
 @router.post("/progress/{turn_id}/answer")

@@ -188,6 +188,36 @@ def finish(turn_id: str) -> None:
         entry["updated"] = time.time()
 
 
+def cancel(turn_id: str) -> bool:
+    """Ask a running turn to stop. Only sets a flag: the worker thread is in the middle of a model
+    call or a tool (a clone, a file read) that cannot simply be killed mid-flight, so this cannot stop
+    it instantly. What it can do is make the *next* checkpoint -- the start of the next tool call, see
+    agent.py's CaptureUI.tool_start -- raise TurnCancelled instead of continuing, which is checked
+    often enough (every tool call) that a cancelled turn typically stops within one tool's duration
+    rather than running to completion.
+
+    Returns False for an unknown turn (already finished, or never existed), so the route can tell the
+    caller there was nothing to cancel rather than silently doing nothing."""
+    if not turn_id:
+        return False
+    with _LOCK:
+        entry = _TURNS.get(turn_id)
+        if entry is None:
+            return False
+        entry["cancel_requested"] = True
+        entry["updated"] = time.time()
+        return True
+
+
+def is_cancelled(turn_id: str) -> bool:
+    """Whether cancel() has been called for this turn. Checked by CaptureUI at each tool call."""
+    if not turn_id:
+        return False
+    with _LOCK:
+        entry = _TURNS.get(turn_id)
+        return bool(entry and entry.get("cancel_requested"))
+
+
 def owns(turn_id: str, user_id: int | None) -> bool:
     """Whether this learner may watch this turn's feed. A turn with no recorded owner (an older entry,
     or one started without an identity) is nobody's, so it stays private to whoever ran it."""
@@ -212,4 +242,5 @@ def snapshot(turn_id: str, user_id: int | None = None) -> dict[str, Any] | None:
         return {
             "steps": list(entry["steps"]),
             "done": bool(entry.get("done", False)),
+            "cancelled": bool(entry.get("cancel_requested", False)),
         }

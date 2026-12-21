@@ -700,6 +700,13 @@ def _tidier(arguments: str) -> str:
 _NOT_CALLED = object()
 
 
+class TurnCancelled(Exception):
+    """Raised by CaptureUI.tool_start when the learner has asked to cancel this turn (see
+    progress.cancel()), to unwind out of seedagent's loop at the next tool call rather than run to
+    completion. Caught by run_turn specifically -- before the generic last-resort handler -- so a
+    cancelled turn is reported as cancelled, not as a failure."""
+
+
 class CaptureUI(UI):
     """No person attached: questions are refused, and the final
     answer text of the turn (the one that ends the turn, as opposed to text written before a tool
@@ -781,6 +788,11 @@ class CaptureUI(UI):
         _log.debug("%sthinking...", self._prefix)
 
     def tool_start(self, name: str) -> None:
+        if self._turn_id and progress.is_cancelled(self._turn_id):
+            # Checked here, not in a background poller: every turn passes through this method often
+            # enough (once per tool call) that unwinding from here stops the turn promptly without
+            # needing a second thread watching for cancellation.
+            raise TurnCancelled(self._turn_id)
         _log.info("%s-> tool: %s", self._prefix, name)
         if self._turn_id:
             progress.step(self._turn_id, _describe_tool(name), kind="work")
@@ -1035,6 +1047,22 @@ def _malformed_reply_page() -> dict:
         "there is nothing to show. This is a glitch in the reply, not in your project -- nothing was "
         "lost. Press Try again to ask for it once more."}
     return page
+
+
+def _cancelled_page() -> dict:
+    """The page for a turn the learner cancelled mid-way (see TurnCancelled). Deliberately not
+    `_error_page`: nothing went wrong, so this carries no "_error" marker (db.classify_page would
+    store it as kind="error", and the frontend's retry copy ("Try again") reads as if a failure
+    needs fixing, not as "you asked to stop"). The frontend acts on the cancellation the moment it
+    posts /cancel, before this page could ever be fetched, so in practice nobody normally sees this --
+    it exists so a session that gets reopened later (or a poll that lands after all) still shows
+    something sensible rather than whatever half-finished state the turn was in."""
+    return {
+        "title": "Cancelled",
+        "blocks": [
+            {"type": "markdown", "content": "This step was cancelled before it finished."},
+        ],
+    }
 
 
 def _reemit_as_valid_json(ui: CaptureUI, error: json.JSONDecodeError) -> dict:
@@ -1296,6 +1324,12 @@ def run_turn(workspace: Path, message: str, resume: bool, turn_id: str = "",
                                 # a log line nobody reads.
                                 result.page = {"title": result.page.get("title") or "Not verified",
                                                "blocks": [banner]}
+        except TurnCancelled:
+            # Raised by CaptureUI.tool_start once progress.cancel() has been called for this turn
+            # (see that method's docstring): the learner asked to stop, so this is not a failure and
+            # gets its own quiet page rather than _error_page's "something went wrong" framing.
+            _log.info("%sturn cancelled by the learner", ui._prefix)
+            result = TurnResult(_cancelled_page())
         except Exception as e:
             # Last-resort net, not the first line of defence: every failure mode this module knows about
             # is still caught specifically, above (an unparseable streamed reply, an empty reply, invalid

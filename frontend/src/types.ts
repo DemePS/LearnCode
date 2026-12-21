@@ -110,6 +110,10 @@ export interface ProgressStep {
 export interface ProgressResponse {
   steps: ProgressStep[];
   done: boolean;
+  /** True once the learner has asked to cancel this turn (see POST .../cancel). Independent of
+   * `done`: the backend notices at its next tool call, not instantly, so the frontend acts on this
+   * flag itself rather than waiting for `done` to also turn true. */
+  cancelled: boolean;
 }
 
 /** Who the browser is signed in as (GET /api/auth/me). The GitHub token is deliberately absent: it

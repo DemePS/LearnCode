@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { answerQuestion, getProgress } from "../api";
+import { answerQuestion, cancelTurn, getProgress } from "../api";
 import { QuestionPrompt } from "./QuestionPrompt";
 import type { AnsweredQuestion } from "./QuestionPrompt";
 import type { ProgressStep } from "../types";
@@ -29,6 +29,10 @@ export type ProgressSource = (turnId: string) => Promise<{ steps: ProgressStep[]
  * the real endpoint; injectable the same way `source` is. */
 export type AnswerSubmitter = (turnId: string, answer: string) => Promise<unknown>;
 
+/** Asks the backend to stop the turn. Defaults to the real endpoint; injectable the same way
+ * `source` is. */
+export type TurnCanceller = (turnId: string) => Promise<unknown>;
+
 interface Props {
   /** Identifies the turn to poll. Empty means nothing to show. */
   turnId: string;
@@ -36,27 +40,40 @@ interface Props {
   active: boolean;
   /** Headline for the turn being run. Defaults to the roadmap wording, which is the common case. */
   title?: string;
+  /** Called once the learner has confirmed they want to cancel, after the backend has been told
+   * (best-effort -- a failed cancelTurn call still runs this, since the learner has already decided
+   * to leave and a network hiccup on the way out should not trap them on this screen). The caller
+   * stops showing this feed and shows a toast confirming the cancellation. */
+  onCancel: () => void;
   /** Defaults to the real endpoint. */
   source?: ProgressSource;
   /** Defaults to the real endpoint. */
   submitAnswer?: AnswerSubmitter;
+  /** Defaults to the real endpoint. */
+  cancel?: TurnCanceller;
 }
 
 export function ActivityFeed({
   turnId,
   active,
   title = "Building your tailored project",
+  onCancel,
   source = getProgress,
   submitAnswer = answerQuestion,
+  cancel = cancelTurn,
 }: Props) {
   const [steps, setSteps] = useState<ProgressStep[]>([]);
   const [submitting, setSubmitting] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   // Guards against a late response from a previous turn overwriting the current one's feed.
   const current = useRef(turnId);
 
   useEffect(() => {
     current.current = turnId;
     setSteps([]);
+    setConfirming(false);
+    setCancelling(false);
     if (!active || !turnId) return;
 
     let cancelled = false;
@@ -136,11 +153,50 @@ export function ActivityFeed({
 
   const text = last ? `${last.text}${last.detail ? ` ${last.detail}` : ""}` : "Getting started…";
 
+  const handleConfirmCancel = async () => {
+    setConfirming(false);
+    setCancelling(true);
+    try {
+      await cancel(turnId);
+    } catch {
+      // The learner has already decided to leave -- a failed request here (the turn already
+      // finished, a network hiccup) is not a reason to trap them on this screen.
+    } finally {
+      onCancel();
+    }
+  };
+
   return (
     <div className="working" role="status" aria-live="polite">
       <div className="working-spinner" aria-hidden="true" />
       <h2 className="working-title">{title}</h2>
       <p className="working-step">{text}</p>
+      <button
+        type="button"
+        className="working-cancel"
+        onClick={() => setConfirming(true)}
+        disabled={cancelling}
+      >
+        Cancel
+      </button>
+
+      {confirming && (
+        <div className="confirm-backdrop confirm-visible" onClick={() => setConfirming(false)}>
+          <div className="confirm-dialog" onClick={(e) => e.stopPropagation()}>
+            <div className="confirm-icon" aria-hidden="true">!</div>
+            <h3>Cancel generation?</h3>
+            <p>Progress on this step will be lost and you'll go back to where you left off.</p>
+            <div className="confirm-actions">
+              <button type="button" className="confirm-keep" onClick={() => setConfirming(false)}>
+                Keep going
+              </button>
+              <button type="button" className="confirm-yes" onClick={() => void handleConfirmCancel()}>
+                Yes, cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
