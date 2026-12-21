@@ -7,7 +7,8 @@ import {
   adminListUsers,
   adminStats,
 } from "../api";
-import type { AdminSessionDetail, AdminSessionSummary, AdminStats, AdminUser } from "../types";
+import type { AdminPage, AdminSessionDetail, AdminSessionSummary, AdminStats, AdminUser, Page } from "../types";
+import { PageRenderer } from "./PageRenderer";
 
 function fmt(iso: string | null): string {
   if (!iso) return "never";
@@ -35,6 +36,7 @@ export function AdminPanel() {
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
+  const [selectedPage, setSelectedPage] = useState<AdminPage | null>(null);
 
   const errMsg = (err: unknown) =>
     err instanceof ApiError && err.status === 403
@@ -64,6 +66,7 @@ export function AdminPanel() {
   const openSession = useCallback((user: AdminUser, sessionId: string) => {
     setError(null);
     setDetail(null);
+    setSelectedPage(null);
     setView({ level: "session", user, sessionId });
     adminGetSession(sessionId)
       .then(setDetail)
@@ -188,15 +191,32 @@ export function AdminPanel() {
               <p className="project-meta">
                 created {fmt(detail.created_at)} · updated {fmt(detail.updated_at)}
               </p>
-              <ul className="admin-pages">
-                {detail.pages.map((p) => (
-                  <li key={p.seq} className="admin-page-row">
-                    <span className="admin-page-seq">#{p.seq}</span>
-                    <span className="admin-page-kind">{p.kind}</span>
-                    <span className="project-meta">{p.action ?? "—"} · {fmt(p.created_at)}</span>
-                  </li>
-                ))}
-              </ul>
+              {selectedPage ? (
+                <>
+                  <button className="btn btn-link" onClick={() => setSelectedPage(null)}>
+                    ← Back to pages
+                  </button>
+                  <p className="project-meta">
+                    #{selectedPage.seq} {selectedPage.kind} · {selectedPage.action ?? "—"} ·{" "}
+                    {fmt(selectedPage.created_at)}
+                  </p>
+                  <div className="admin-page-preview">
+                    <PageRenderer page={selectedPage.payload as Page} submitting={false} onAction={() => {}} />
+                  </div>
+                </>
+              ) : (
+                <ul className="admin-pages">
+                  {detail.pages.map((p) => (
+                    <li key={p.seq} className="admin-page-row">
+                      <button className="admin-row-open" onClick={() => setSelectedPage(p)}>
+                        <span className="admin-page-seq">#{p.seq}</span>
+                        <span className="admin-page-kind">{p.kind}</span>
+                        <span className="project-meta">{p.action ?? "—"} · {fmt(p.created_at)}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
               {confirming === detail.id ? (
                 <span className="project-confirm">
                   <span className="project-confirm-text">Delete this session and its clones?</span>

@@ -1043,6 +1043,14 @@ main {
   min-width: 5em;
 }
 
+.admin-page-preview {
+  margin-top: 16px;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel);
+}
+
 .block-roadmap {
   list-style: none;
   padding: 0;
