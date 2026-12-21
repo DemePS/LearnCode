@@ -94,6 +94,10 @@ class SessionSummary(BaseModel):
     # store.sessions_with_roadmap for why this, and not "title is set", is what tells a project still
     # being designed apart from one that is simply done and has no title on record.
     has_roadmap: bool = False
+    # The turn currently running for this session, or None -- lets the frontend resume watching (and
+    # answer any question it's paused on) a turn it did not itself start in this tab (see
+    # store.set_active_turn).
+    active_turn_id: str | None = None
     updated_at: datetime
 
 

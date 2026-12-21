@@ -107,6 +107,27 @@ def owned_by(session_id: str, user_id: int) -> bool:
     return row is not None and row.user_id == user_id
 
 
+def set_active_turn(session_id: str, turn_id: str) -> None:
+    """Records that this turn is now running for this session (see routes._start_turn), so any tab --
+    not just the one that started it -- can discover it later via sessions_for/SessionSummary and
+    resume watching it."""
+    with db.session_scope() as s:
+        row = s.get(db.LearnSession, session_id)
+        if row is not None:
+            row.active_turn_id = turn_id
+            s.commit()
+
+
+def clear_active_turn(session_id: str) -> None:
+    """Undoes set_active_turn once a turn finishes, success or failure (see
+    routes._run_turn_in_background) -- a no-op if the session was deleted mid-turn."""
+    with db.session_scope() as s:
+        row = s.get(db.LearnSession, session_id)
+        if row is not None:
+            row.active_turn_id = None
+            s.commit()
+
+
 def sessions_for(user_id: int) -> list[db.LearnSession]:
     """The learner's sessions, most recently touched first."""
     with db.session_scope() as s:

@@ -186,6 +186,11 @@ export interface SessionSummary {
   /** Whether a roadmap page actually exists for this project yet -- the real "still generating"
    * signal (see backend SessionSummary.has_roadmap for why title can't be used for this). */
   has_roadmap: boolean;
+  /** The turn currently running for this session, or null -- lets a reload or a different tab resume
+   * watching (and answer any question it's paused on) a turn it did not itself start (see backend
+   * store.set_active_turn). Only meaningful while has_roadmap is false; a finished project never has
+   * one. */
+  active_turn_id: string | null;
   updated_at: string;
 }
 

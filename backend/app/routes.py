@@ -88,7 +88,7 @@ class _TurnOutcome:
 
 
 def _run_turn_in_background(
-    turn_id: str, lock: threading.Lock, outcome: _TurnOutcome, work: Callable[[], dict]
+    session_id: str, turn_id: str, lock: threading.Lock, outcome: _TurnOutcome, work: Callable[[], dict]
 ) -> None:
     """Runs `work` -- a closure over whatever this call's own turn needs (session id, message,
     payload, ...) -- off the request thread, so a turn's own duration is never what keeps an HTTP
@@ -107,7 +107,10 @@ def _run_turn_in_background(
     Also where any clone left in this session's workspace is removed, success or failure, whether or
     not the agent itself called delete_clone -- see repo_cleanup.cleanup_clones. Before lock.release(),
     so a new turn for the same session never starts reading a clone this one is mid-way through
-    deleting."""
+    deleting.
+
+    And where store.clear_active_turn undoes _start_turn's set_active_turn -- same reasoning as
+    progress.finish, just the persisted copy of it (see db.LearnSession.active_turn_id)."""
     try:
         outcome.page = work()
     except Exception as e:  # noqa: BLE001 -- last resort; see this function's own docstring
@@ -118,6 +121,7 @@ def _run_turn_in_background(
             repo_cleanup.cleanup_clones(store.workspace_for_check(session_id))
         except Exception:  # noqa: BLE001 -- tidying disk space is never a reason to fail the turn
             _log.exception("turn %s: cleanup of leftover clones failed", turn_id)
+        store.clear_active_turn(session_id)
         progress.finish(turn_id)
         lock.release()
         outcome.done.set()
@@ -135,9 +139,13 @@ async def _start_turn(session_id: str, turn_id: str, user_id: int, work: Callabl
     # Registered before the worker starts, so a poll arriving immediately finds the feed rather than
     # an unknown turn id.
     progress.start(turn_id, user_id)
+    # Persisted too (not just the in-memory feed above), so a tab that did not start this turn --
+    # a reload, another tab, "My projects" after navigating away -- can still discover and resume
+    # watching it (see store.set_active_turn).
+    await run_in_threadpool(store.set_active_turn, session_id, turn_id)
     outcome = _TurnOutcome()
     threading.Thread(
-        target=_run_turn_in_background, args=(turn_id, lock, outcome, work), daemon=True
+        target=_run_turn_in_background, args=(session_id, turn_id, lock, outcome, work), daemon=True
     ).start()
     finished = await run_in_threadpool(outcome.done.wait, _SYNC_GRACE_SECONDS)
     if finished:
@@ -223,7 +231,8 @@ async def list_sessions(user: User = Depends(current_user)) -> SessionListRespon
     return SessionListResponse(
         sessions=[
             SessionSummary(id=r.id, objective=r.objective, title=r.title,
-                            has_roadmap=r.id in with_roadmap, updated_at=r.updated_at)
+                            has_roadmap=r.id in with_roadmap, active_turn_id=r.active_turn_id,
+                            updated_at=r.updated_at)
             for r in rows
         ]
     )

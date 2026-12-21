@@ -29,11 +29,20 @@ function ago(iso: string): string {
 export function ProjectList({
   currentSessionId,
   onOpen,
+  onResumeGeneration,
   onNew,
+  newDisabled,
 }: {
   currentSessionId: string | null;
   onOpen: (id: string) => void;
+  /** A still-generating row's own turn, discovered from active_turn_id rather than one this tab
+   * necessarily started itself -- see App.tsx's resumeGeneration. */
+  onResumeGeneration: (id: string, turnId: string, label: string) => void;
   onNew: () => void;
+  /** Disables "Start a new project" while a turn is already running anywhere in this tab -- the app
+   * tracks at most one at a time (see App.tsx), and starting a second would overwrite that tracking
+   * rather than genuinely run alongside it. */
+  newDisabled: boolean;
 }) {
   const [sessions, setSessions] = useState<SessionSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -70,7 +79,7 @@ export function ProjectList({
     <div className="projects">
       <div className="projects-head">
         <h1>Your projects</h1>
-        <button className="btn btn-primary" onClick={onNew}>
+        <button className="btn btn-primary" onClick={onNew} disabled={newDisabled}>
           Start a new project
         </button>
       </div>
@@ -87,19 +96,27 @@ export function ProjectList({
           // column (see SessionSummary.has_roadmap), which would otherwise read as generating forever
           // even though it is long done. has_roadmap is the real signal.
           const generating = !s.has_roadmap;
+          // A row the learner (or another tab) can actually get back into: has_roadmap is false but
+          // active_turn_id is still set. The rare alternative -- generating forever with no turn
+          // recorded, e.g. after a server restart dropped the in-memory feed -- has nothing to resume,
+          // so it stays inert rather than opening a dead end.
+          const resumable = generating && s.active_turn_id !== null;
           return (
             <li key={s.id} className="project-row">
               <button
                 className="project-open"
-                onClick={() => onOpen(s.id)}
-                disabled={generating}
+                onClick={() => {
+                  if (resumable) onResumeGeneration(s.id, s.active_turn_id!, s.title ?? s.objective);
+                  else if (!generating) onOpen(s.id);
+                }}
+                disabled={generating && !resumable}
               >
                 <span className="project-objective">{s.title ?? s.objective}</span>
                 <span className="project-meta">
                   {generating ? (
                     <span className="project-generating">
                       <span className="project-generating-spinner" />
-                      Still generating…
+                      Still generating{resumable ? " · tap to resume" : "…"}
                     </span>
                   ) : (
                     <>

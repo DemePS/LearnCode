@@ -4,22 +4,52 @@ import rehypeHighlight from "rehype-highlight";
 import remarkGfm from "remark-gfm";
 import mermaid from "mermaid";
 
-// Matches the app's own dark theme (see styles.css's :root) rather than mermaid's own defaults,
-// which assume a light page.
-mermaid.initialize({
-  startOnLoad: false,
-  theme: "dark",
-  themeVariables: {
-    background: "#0b0d12",
-    primaryColor: "#171a21",
-    primaryTextColor: "#e6e8eb",
-    primaryBorderColor: "#2a2e38",
-    secondaryColor: "#1b2030",
-    tertiaryColor: "#0f1115",
-    lineColor: "#5b8cff",
-    fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
-  },
-});
+type MermaidTheme = "light" | "dark";
+
+// Mirrors styles.css's own light ("Confident Journal") and dark tokens, since mermaid.render bakes
+// plain hex colors into the SVG it returns rather than CSS custom properties -- there is no way to
+// point a diagram at var(--text) and have it follow the app's theme toggle for free.
+const LIGHT_THEME_VARS = {
+  background: "#f3f1ec", // --panel-2
+  primaryColor: "#ffffff", // --panel
+  primaryTextColor: "#1a1a1a", // --text
+  primaryBorderColor: "#1a4332", // --accent
+  secondaryColor: "#f3f1ec", // --panel-2
+  tertiaryColor: "#fcfaf7", // --bg
+  lineColor: "#1a4332", // --accent
+  textColor: "#1a1a1a", // --text
+  fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+};
+
+const DARK_THEME_VARS = {
+  background: "#0b0d12",
+  primaryColor: "#171a21",
+  primaryTextColor: "#e6e8eb",
+  primaryBorderColor: "#2a2e38",
+  secondaryColor: "#1b2030",
+  tertiaryColor: "#0f1115",
+  lineColor: "#5b8cff",
+  fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+};
+
+function currentMermaidTheme(): MermaidTheme {
+  return document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+}
+
+// mermaid.initialize is global, mutable config read at render time, not a per-call argument --
+// every diagram on the page shares it, so this has to be re-applied whenever the app's own theme
+// toggle changes (see MermaidBlock's effect below), not just once at import time. "base" rather than
+// mermaid's own "default" theme for light: "default" is tuned for mermaid's usual white-on-white
+// defaults and ignores several of the variables below, where "base" actually applies them.
+function applyMermaidTheme(theme: MermaidTheme): void {
+  mermaid.initialize({
+    startOnLoad: false,
+    theme: theme === "dark" ? "dark" : "base",
+    themeVariables: theme === "dark" ? DARK_THEME_VARS : LIGHT_THEME_VARS,
+  });
+}
+
+applyMermaidTheme(currentMermaidTheme());
 
 let mermaidSeq = 0;
 
@@ -31,11 +61,22 @@ let mermaidSeq = 0;
 function MermaidBlock({ source }: { source: string }) {
   const [svg, setSvg] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
+  const [theme, setTheme] = useState<MermaidTheme>(currentMermaidTheme);
+
+  // App.tsx's theme toggle sets data-theme on <html>; this is the only way an already-rendered
+  // diagram learns about it, since its colors are baked into the SVG rather than live CSS (see
+  // applyMermaidTheme above).
+  useEffect(() => {
+    const observer = new MutationObserver(() => setTheme(currentMermaidTheme()));
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
     setSvg(null);
     setFailed(false);
+    applyMermaidTheme(theme);
     mermaidSeq += 1;
     mermaid.render(`mermaid-${mermaidSeq}`, source).then(
       (result) => {
@@ -48,7 +89,7 @@ function MermaidBlock({ source }: { source: string }) {
     return () => {
       cancelled = true;
     };
-  }, [source]);
+  }, [source, theme]);
 
   if (failed) {
     return (
