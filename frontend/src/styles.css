@@ -671,6 +671,15 @@ main {
   margin: 0 0 24px;
 }
 
+/* Matches .page h1 exactly -- the example roadmap/exercise title used to render at the browser's
+   plain h1/h2 default (a different size and spacing from every real project's title), which is
+   exactly the inconsistency .page h1's own comment above already exists to prevent. */
+.intro-examples h1,
+.intro-examples-exercise-title {
+  margin-top: 0;
+  font-size: 1.4rem;
+}
+
 .intro-examples-label {
   color: var(--muted);
   font-size: 0.85rem;
@@ -777,8 +786,6 @@ main {
 }
 
 .intro-examples-exercise-title {
-  font-weight: 700;
-  font-size: 1.05rem;
   margin-bottom: 10px;
 }
 
