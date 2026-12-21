@@ -1086,21 +1086,30 @@ function App() {
   if (!sessionId || !page) {
     if (running) {
       return (
-        <div className="shell shell-centered">
-          <ActivityFeed turnId={turnId} active={running} onCancel={handleCancelTurn} />
-          {/* The turn keeps running in the background either way (see finishPendingRoadmap) -- this
-              just lets the learner stop watching it, not stop it; ProjectList's own "tap to resume"
-              row is the way back in. */}
-          <button
-            type="button"
-            className="btn btn-link"
-            onClick={() => {
-              navigate({ screen: "projects" });
-              setRoute({ screen: "projects" });
-            }}
+        <div className="shell">
+          <TopBar
+            theme={theme}
+            onToggleTheme={() => setTheme((t) => (t === "light" ? "dark" : "light"))}
+            fontScaleIndex={fontScaleIndex}
+            onFontScaleChange={setFontScaleIndex}
           >
-            My projects
-          </button>
+            {/* The turn keeps running in the background either way (see finishPendingRoadmap) --
+                this just lets the learner stop watching it, not stop it; ProjectList's own "tap to
+                resume" row is the way back in. */}
+            <button
+              type="button"
+              className="btn btn-link"
+              onClick={() => {
+                navigate({ screen: "projects" });
+                setRoute({ screen: "projects" });
+              }}
+            >
+              My projects
+            </button>
+          </TopBar>
+          <main className="shell-centered">
+            <ActivityFeed turnId={turnId} active={running} onCancel={handleCancelTurn} />
+          </main>
         </div>
       );
     }
