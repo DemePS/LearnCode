@@ -166,6 +166,105 @@ main {
   padding: 32px 24px 120px;
 }
 
+/* The project/exercise screen's own wider wrapper, holding <main> beside the roadmap TOC rail (see
+   RoadmapToc.tsx) -- every other screen still centers a bare <main> on its own, unaffected. */
+.project-layout {
+  display: flex;
+  align-items: flex-start;
+  gap: 32px;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 0 24px;
+}
+
+.project-layout main {
+  max-width: none;
+  flex: 1;
+  min-width: 0;
+  padding: 32px 0 120px;
+}
+
+.roadmap-toc {
+  position: sticky;
+  top: 90px;
+  flex: none;
+  width: 240px;
+  padding: 32px 0;
+}
+
+.roadmap-toc-label {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 0.78rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 12px;
+}
+
+.roadmap-toc ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.roadmap-toc-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: none;
+  border-radius: 6px;
+  padding: 8px 10px;
+  cursor: pointer;
+  color: var(--text);
+  font: inherit;
+}
+
+.roadmap-toc-item:hover {
+  background: var(--overlay-faint);
+}
+
+.roadmap-toc-item.current {
+  background: var(--overlay-weak);
+  color: var(--accent-text);
+}
+
+.roadmap-toc-num {
+  font-family: var(--font-display);
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--muted);
+  padding-top: 2px;
+  flex: none;
+}
+
+.roadmap-toc-item.current .roadmap-toc-num {
+  color: var(--accent-text);
+}
+
+.roadmap-toc-title {
+  font-size: 0.85rem;
+  line-height: 1.35;
+}
+
+@media (max-width: 900px) {
+  .project-layout {
+    flex-direction: column;
+  }
+
+  .roadmap-toc {
+    position: static;
+    width: 100%;
+    padding: 0 0 16px;
+  }
+}
+
 /* The two screens a learner sees before a session exists -- the objective form and the clarifying
    question it is swapped for -- share one panel rule, so the hand-off between them doesn't move
    anything on screen. QuestionPrompt needs its own selector rather than an ancestor match because it

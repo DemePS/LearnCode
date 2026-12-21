@@ -22,6 +22,7 @@ import { AskAI } from "./components/AskAI";
 import { PageRenderer } from "./components/PageRenderer";
 import { EMPTY_INDEX, indexRoadmap, type ExerciseIndex } from "./components/actionLabel";
 import { ProjectList } from "./components/ProjectList";
+import { RoadmapToc } from "./components/RoadmapToc";
 import { Md } from "./components/Md";
 import { previewText } from "./previewText";
 import { navigate, routeForPath, type Route } from "./routes";
@@ -1132,18 +1133,25 @@ function App() {
           </button>
         </div>
       </TopBar>
-      <main>
-        {error && <p className="error">{error}</p>}
-        {/* While a *registered* turn runs the feed takes the page's place rather than sitting above it:
-            the turn is going to replace this whole screen with a new page in under a minute, so there
-            is nothing worth reading underneath, and the one thing the learner needs is to see it is
-            still going. */}
-        {running ? (
-          <ActivityFeed turnId={turnId} active={running} title="Working on it" />
-        ) : (
-          <PageRenderer page={page} onAction={handleAction} submitting={busy} index={exerciseIndex} />
+      <div className="project-layout">
+        <main>
+          {error && <p className="error">{error}</p>}
+          {/* While a *registered* turn runs the feed takes the page's place rather than sitting above
+              it: the turn is going to replace this whole screen with a new page in under a minute, so
+              there is nothing worth reading underneath, and the one thing the learner needs is to see
+              it is still going. */}
+          {running ? (
+            <ActivityFeed turnId={turnId} active={running} title="Working on it" />
+          ) : (
+            <PageRenderer page={page} onAction={handleAction} submitting={busy} index={exerciseIndex} />
+          )}
+        </main>
+        {/* Never beside the roadmap itself -- it already lists every stage as its own content, so a
+            second copy next to it would just repeat the page the learner is already looking at. */}
+        {!onRoadmap && !running && (
+          <RoadmapToc index={exerciseIndex} currentAction={page.open_action} onAction={handleAction} />
         )}
-      </main>
+      </div>
       {!busy && <AskAI sessionId={sessionId} page={page} />}
     </div>
   );
