@@ -658,7 +658,7 @@ def test_empty_inputs_are_rejected(client, as_user):
 def test_progress_unknown_turn_is_an_empty_finished_feed(client):
     """A poll can arrive after the entry was pruned or the server restarted; that is not an error."""
     body = client.get("/api/learn/progress/does-not-exist").json()
-    assert body == {"steps": [], "done": True}
+    assert body == {"steps": [], "done": True, "cancelled": False}
 
 
 def test_progress_feed_is_reported_for_a_live_turn(client, as_user):
