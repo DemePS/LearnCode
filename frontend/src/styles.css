@@ -193,6 +193,10 @@ main {
   flex: none;
   width: 240px;
   padding: 32px 0;
+  /* A roadmap with enough items can run taller than the viewport below this sticky offset -- without
+     this, the rest just overflowed past the bottom edge with nothing able to scroll it into view. */
+  max-height: calc(100vh - 90px);
+  overflow-y: auto;
 }
 
 .roadmap-toc-label {
@@ -265,6 +269,10 @@ main {
     position: static;
     width: 100%;
     padding: 0 0 16px;
+    /* Not sticky here, so there is no viewport offset to constrain against -- the list just runs as
+       long as the page does, like any other stacked block. */
+    max-height: none;
+    overflow-y: visible;
   }
 }
 
