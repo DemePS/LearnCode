@@ -87,6 +87,10 @@ const INTRO_STEPS: { icon: JSX.Element; title: string; text: string }[] = [
   },
 ];
 
+// Not rendered as text anywhere -- only used as the mailto: target, so the address itself never shows
+// up on screen.
+const CONTACT_MAILTO = "mailto:souleye.deme1902@gmail.com";
+
 const SESSION_STORAGE_KEY = "learncode.session_id";
 // Reserved action id the frontend's own "Back to roadmap" button always sends, regardless of what
 // action ids the agent invented for its own buttons on the current page (see PAGE_SYSTEM_PROMPT).
@@ -157,6 +161,9 @@ function App() {
   // reload lands on it instead of bouncing back to the sign-in pitch; the sub-state below (which
   // template, which exercise is open) is still a free look and is not itself persisted.
   const showExamples = route.screen === "examples";
+  // Its own screen too (/contact) -- a static page, reached from the landing page's own footer link,
+  // that needs no project and no sign-in, the same way "objective" itself needs neither.
+  const showContact = route.screen === "contact";
   // The roadmap's exercises, kept as the learner moves. Derived from `page` in one place rather than at
   // every setPage, because the pages that need it most (an exercise page) are the ones that carry no
   // roadmap: it is what lets the "move on" button's own open_action read as "Exercise 6: ..." there.
@@ -360,7 +367,8 @@ function App() {
       next.screen === "objective" ||
       next.screen === "projects" ||
       next.screen === "admin" ||
-      next.screen === "examples"
+      next.screen === "examples" ||
+      next.screen === "contact"
     )
       return;
     setResuming(true);
@@ -570,6 +578,33 @@ function App() {
     return <div className="shell shell-centered">Loading…</div>;
   }
 
+  if (showContact) {
+    return (
+      <div className="shell shell-centered">
+        <header className="topbar">
+          <span className="brand">LearnCode</span>
+          <div className="topbar-actions">
+            <button
+              className="btn btn-link"
+              onClick={() => {
+                const back = me ? { screen: "projects" as const } : { screen: "objective" as const };
+                navigate(back);
+                setRoute(back);
+              }}
+            >
+              ← Back
+            </button>
+          </div>
+        </header>
+        <main>
+          <h1>Contact</h1>
+          <p>Questions, bug reports, feedback -- all welcome.</p>
+          <a className="btn btn-primary" href={CONTACT_MAILTO}>Email us</a>
+        </main>
+      </div>
+    );
+  }
+
   if (!me) {
     if (showExamples) {
       const templates = exampleTemplates ?? [];
@@ -746,6 +781,16 @@ function App() {
             }}
           >
             See some examples first
+          </button>
+          <button
+            type="button"
+            className="btn btn-link"
+            onClick={() => {
+              navigate({ screen: "contact" });
+              setRoute({ screen: "contact" });
+            }}
+          >
+            Contact
           </button>
         </div>
       </div>
