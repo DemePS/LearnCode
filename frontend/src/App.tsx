@@ -47,7 +47,7 @@ function goToSignIn() {
   window.location.href = GITHUB_LOGIN_URL;
 }
 
-/** The four steps on the pre-sign-in intro screen: an icon (plain inline SVG -- no image asset or
+/** The three steps on the pre-sign-in intro screen: an icon (plain inline SVG -- no image asset or
  * icon library, since nothing here is a screenshot of the real product), a title and the body text.
  * Module scope because the content is static; recreating it on every render would buy nothing. */
 const INTRO_STEPS: { icon: JSX.Element; title: string; text: string }[] = [
@@ -62,7 +62,8 @@ const INTRO_STEPS: { icon: JSX.Element; title: string; text: string }[] = [
     text: 'One sentence is enough -- "I want to learn AI engineering with Python", "I want to learn '
       + 'data engineering on AWS", "I want to learn quantum computing with Rust". It may ask one '
       + "quick question first, including your experience level, so the project matches where you "
-      + "are.",
+      + "are. The course itself can be written in English, French, Spanish, German, or any other "
+      + "language -- just say so, or write your objective in that language.",
   },
   {
     icon: (
