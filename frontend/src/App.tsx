@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import {
   ApiError,
   GITHUB_LOGIN_URL,
@@ -110,6 +110,69 @@ function messageFor(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
+type Theme = "light" | "dark";
+const THEME_STORAGE_KEY = "learncode.theme";
+const FONT_SCALE_STORAGE_KEY = "learncode.font_scale";
+// Three steps either side of the default -- enough to matter, not so many the control itself needs
+// a label to read. Applied as a `font-size` on <html> (see App's effect below) so every rem-based
+// size in styles.css scales together.
+const FONT_SCALES = [0.875, 1, 1.125, 1.25];
+
+/** The brand + a row of this screen's own action buttons, with the theme and font-size controls
+ * always present at the end -- previously five near-identical copies of this same header, inlined
+ * separately in each screen (see git history), which is exactly the kind of near-duplication a
+ * redesign should collapse into one place rather than restyle five times over. */
+function TopBar({
+  children,
+  theme,
+  onToggleTheme,
+  fontScaleIndex,
+  onFontScaleChange,
+}: {
+  children?: ReactNode;
+  theme: Theme;
+  onToggleTheme: () => void;
+  fontScaleIndex: number;
+  onFontScaleChange: (index: number) => void;
+}) {
+  return (
+    <header className="topbar">
+      <span className="brand">LearnCode</span>
+      <div className="topbar-actions">
+        {children}
+        <div className="font-scale-group" role="group" aria-label="Text size">
+          <button
+            type="button"
+            className="btn btn-link font-scale-btn"
+            disabled={fontScaleIndex === 0}
+            onClick={() => onFontScaleChange(fontScaleIndex - 1)}
+            aria-label="Decrease text size"
+          >
+            A-
+          </button>
+          <button
+            type="button"
+            className="btn btn-link font-scale-btn"
+            disabled={fontScaleIndex === FONT_SCALES.length - 1}
+            onClick={() => onFontScaleChange(fontScaleIndex + 1)}
+            aria-label="Increase text size"
+          >
+            A+
+          </button>
+        </div>
+        <button
+          type="button"
+          className="btn btn-link theme-toggle"
+          onClick={onToggleTheme}
+          aria-label={theme === "light" ? "Switch to dark mode" : "Switch to light mode"}
+        >
+          {theme === "light" ? "🌙" : "☀️"}
+        </button>
+      </div>
+    </header>
+  );
+}
+
 function App() {
   // null = still asking the server who this is; the three screens that follow (sign-in, loading,
   // app) are decided from it, so nothing else may render before it resolves.
@@ -142,6 +205,30 @@ function App() {
   const [contactSending, setContactSending] = useState(false);
   const [contactSent, setContactSent] = useState(false);
   const [contactError, setContactError] = useState<string | null>(null);
+  // Persisted across visits the same way the session id is: a returning learner should not have to
+  // re-pick either every time. Defaults to light (the new "Confident Journal" look) rather than the
+  // system's own light/dark preference -- an explicit choice here, not inherited from the OS, is what
+  // "pick dark" vs. "pick light" is supposed to mean.
+  const [theme, setTheme] = useState<Theme>(() => {
+    const saved = localStorage.getItem(THEME_STORAGE_KEY);
+    return saved === "dark" ? "dark" : "light";
+  });
+  const [fontScaleIndex, setFontScaleIndex] = useState<number>(() => {
+    // Number(null) is 0, not NaN -- without this check, a learner who has never touched the control
+    // (no stored value at all) was defaulted to index 0, the *smallest* size, not the normal one.
+    const raw = localStorage.getItem(FONT_SCALE_STORAGE_KEY);
+    if (raw === null) return 1;
+    const saved = Number(raw);
+    return Number.isInteger(saved) && saved >= 0 && saved < FONT_SCALES.length ? saved : 1;
+  });
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", theme);
+    localStorage.setItem(THEME_STORAGE_KEY, theme);
+  }, [theme]);
+  useEffect(() => {
+    document.documentElement.style.fontSize = `${FONT_SCALES[fontScaleIndex] * 16}px`;
+    localStorage.setItem(FONT_SCALE_STORAGE_KEY, String(fontScaleIndex));
+  }, [fontScaleIndex]);
   const [sessionId, setSessionId] = useState<string | null>(() =>
     localStorage.getItem(SESSION_STORAGE_KEY),
   );
@@ -611,21 +698,23 @@ function App() {
   if (showContact) {
     return (
       <div className="shell shell-centered">
-        <header className="topbar">
-          <span className="brand">LearnCode</span>
-          <div className="topbar-actions">
-            <button
-              className="btn btn-link"
-              onClick={() => {
-                const back = me ? { screen: "projects" as const } : { screen: "objective" as const };
-                navigate(back);
-                setRoute(back);
-              }}
-            >
-              ← Back
-            </button>
-          </div>
-        </header>
+        <TopBar
+          theme={theme}
+          onToggleTheme={() => setTheme((t) => (t === "light" ? "dark" : "light"))}
+          fontScaleIndex={fontScaleIndex}
+          onFontScaleChange={setFontScaleIndex}
+        >
+          <button
+            className="btn btn-link"
+            onClick={() => {
+              const back = me ? { screen: "projects" as const } : { screen: "objective" as const };
+              navigate(back);
+              setRoute(back);
+            }}
+          >
+            ← Back
+          </button>
+        </TopBar>
         <main>
           <h1>Contact</h1>
           <p>Questions, bug reports, feedback -- all welcome.</p>
@@ -683,20 +772,22 @@ function App() {
       const openExercise = exampleOpenAction ? exampleExercises[exampleOpenAction] : undefined;
       return (
         <div className="shell">
-          <header className="topbar">
-            <span className="brand">LearnCode</span>
-            <div className="topbar-actions">
-              <button
-                className="btn btn-link"
-                onClick={() => {
-                  navigate({ screen: "objective" });
-                  setRoute({ screen: "objective" });
-                }}
-              >
-                ← Back to sign in
-              </button>
-            </div>
-          </header>
+          <TopBar
+            theme={theme}
+            onToggleTheme={() => setTheme((t) => (t === "light" ? "dark" : "light"))}
+            fontScaleIndex={fontScaleIndex}
+            onFontScaleChange={setFontScaleIndex}
+          >
+            <button
+              className="btn btn-link"
+              onClick={() => {
+                navigate({ screen: "objective" });
+                setRoute({ screen: "objective" });
+              }}
+            >
+              ← Back to sign in
+            </button>
+          </TopBar>
           <main>
             <h1>Try one for real, before you sign in</h1>
             <div className="intro-examples">
@@ -868,31 +959,33 @@ function App() {
   if (showAdmin) {
     return (
       <div className="shell">
-        <header className="topbar">
-          <span className="brand">LearnCode</span>
-          <div className="topbar-actions">
-            {(sessionId || page) && (
-              <button className="btn btn-link" onClick={backToProject}>
-                Back to project
-              </button>
-            )}
-            <button
-              className="btn btn-link"
-              onClick={() => { navigate({ screen: "projects" }); setRoute({ screen: "projects" }); }}
-            >
-              My projects
+        <TopBar
+          theme={theme}
+          onToggleTheme={() => setTheme((t) => (t === "light" ? "dark" : "light"))}
+          fontScaleIndex={fontScaleIndex}
+          onFontScaleChange={setFontScaleIndex}
+        >
+          {(sessionId || page) && (
+            <button className="btn btn-link" onClick={backToProject}>
+              Back to project
             </button>
-            <div className="topbar-user">
-              <span className="user">
-                {me.avatar_url && <img className="avatar" src={me.avatar_url} alt="" />}
-                <span className="user-login">{me.login}</span>
-              </span>
-              <button className="btn btn-link topbar-signout" onClick={handleSignOut}>
-                Sign out
-              </button>
-            </div>
+          )}
+          <button
+            className="btn btn-link"
+            onClick={() => { navigate({ screen: "projects" }); setRoute({ screen: "projects" }); }}
+          >
+            My projects
+          </button>
+          <div className="topbar-user">
+            <span className="user">
+              {me.avatar_url && <img className="avatar" src={me.avatar_url} alt="" />}
+              <span className="user-login">{me.login}</span>
+            </span>
+            <button className="btn btn-link topbar-signout" onClick={handleSignOut}>
+              Sign out
+            </button>
           </div>
-        </header>
+        </TopBar>
         <main>
           <AdminPanel />
         </main>
@@ -907,35 +1000,37 @@ function App() {
   if (showProjects) {
     return (
       <div className="shell">
-        <header className="topbar">
-          <span className="brand">LearnCode</span>
-          <div className="topbar-actions">
-            {/* Only offered when there is a project to go back to: with none, the list is already the
-                whole screen and the button would point at nothing. */}
-            {(sessionId || page) && (
-              <button className="btn btn-link" onClick={backToProject}>
-                Back to project
-              </button>
-            )}
-            {me.is_admin && (
-              <button
-                className="btn btn-link"
-                onClick={() => { navigate({ screen: "admin" }); setRoute({ screen: "admin" }); }}
-              >
-                Admin
-              </button>
-            )}
-            <div className="topbar-user">
-              <span className="user">
-                {me.avatar_url && <img className="avatar" src={me.avatar_url} alt="" />}
-                <span className="user-login">{me.login}</span>
-              </span>
-              <button className="btn btn-link topbar-signout" onClick={handleSignOut}>
-                Sign out
-              </button>
-            </div>
+        <TopBar
+          theme={theme}
+          onToggleTheme={() => setTheme((t) => (t === "light" ? "dark" : "light"))}
+          fontScaleIndex={fontScaleIndex}
+          onFontScaleChange={setFontScaleIndex}
+        >
+          {/* Only offered when there is a project to go back to: with none, the list is already the
+              whole screen and the button would point at nothing. */}
+          {(sessionId || page) && (
+            <button className="btn btn-link" onClick={backToProject}>
+              Back to project
+            </button>
+          )}
+          {me.is_admin && (
+            <button
+              className="btn btn-link"
+              onClick={() => { navigate({ screen: "admin" }); setRoute({ screen: "admin" }); }}
+            >
+              Admin
+            </button>
+          )}
+          <div className="topbar-user">
+            <span className="user">
+              {me.avatar_url && <img className="avatar" src={me.avatar_url} alt="" />}
+              <span className="user-login">{me.login}</span>
+            </span>
+            <button className="btn btn-link topbar-signout" onClick={handleSignOut}>
+              Sign out
+            </button>
           </div>
-        </header>
+        </TopBar>
         <main>
           <ProjectList
             currentSessionId={sessionId}
@@ -1001,40 +1096,42 @@ function App() {
 
   return (
     <div className="shell">
-      <header className="topbar">
-        <span className="brand">LearnCode</span>
-        <div className="topbar-actions">
-          {!onRoadmap && (
-            <button className="btn btn-link" onClick={() => handleAction(SHOW_ROADMAP_ACTION)} disabled={busy}>
-              Back to roadmap
-            </button>
-          )}
-          <button className="btn btn-link" onClick={() => { navigate({ screen: "projects" }); setRoute({ screen: "projects" }); }} disabled={busy}>
-            My projects
+      <TopBar
+        theme={theme}
+        onToggleTheme={() => setTheme((t) => (t === "light" ? "dark" : "light"))}
+        fontScaleIndex={fontScaleIndex}
+        onFontScaleChange={setFontScaleIndex}
+      >
+        {!onRoadmap && (
+          <button className="btn btn-link" onClick={() => handleAction(SHOW_ROADMAP_ACTION)} disabled={busy}>
+            Back to roadmap
           </button>
-          <button className="btn btn-link" onClick={startOver}>
-            Start a new project
+        )}
+        <button className="btn btn-link" onClick={() => { navigate({ screen: "projects" }); setRoute({ screen: "projects" }); }} disabled={busy}>
+          My projects
+        </button>
+        <button className="btn btn-link" onClick={startOver}>
+          Start a new project
+        </button>
+        {me.is_admin && (
+          <button
+            className="btn btn-link"
+            onClick={() => { navigate({ screen: "admin" }); setRoute({ screen: "admin" }); }}
+            disabled={busy}
+          >
+            Admin
           </button>
-          {me.is_admin && (
-            <button
-              className="btn btn-link"
-              onClick={() => { navigate({ screen: "admin" }); setRoute({ screen: "admin" }); }}
-              disabled={busy}
-            >
-              Admin
-            </button>
-          )}
-          <div className="topbar-user">
-            <span className="user">
-              {me.avatar_url && <img className="avatar" src={me.avatar_url} alt="" />}
-              <span className="user-login">{me.login}</span>
-            </span>
-            <button className="btn btn-link topbar-signout" onClick={handleSignOut}>
-              Sign out
-            </button>
-          </div>
+        )}
+        <div className="topbar-user">
+          <span className="user">
+            {me.avatar_url && <img className="avatar" src={me.avatar_url} alt="" />}
+            <span className="user-login">{me.login}</span>
+          </span>
+          <button className="btn btn-link topbar-signout" onClick={handleSignOut}>
+            Sign out
+          </button>
         </div>
-      </header>
+      </TopBar>
       <main>
         {error && <p className="error">{error}</p>}
         {/* While a *registered* turn runs the feed takes the page's place rather than sitting above it:
