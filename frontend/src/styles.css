@@ -1407,6 +1407,15 @@ main {
   cursor: pointer;
 }
 
+/* Collapsed, this is the whole launcher: a small pill, not a full-size header bar, so it gets its
+   own tighter padding, smaller text and no stretched gap instead of inheriting the open panel's
+   roomier header sizing. */
+.ask-ai:not(.ask-ai-open) .ask-ai-header {
+  gap: 10px;
+  padding: 8px 12px;
+  font-size: 0.85rem;
+}
+
 .ask-ai-chevron {
   color: var(--muted);
 }
@@ -1475,6 +1484,12 @@ main {
   padding: 10px 16px;
   box-sizing: border-box;
   border-top: 1px solid var(--border);
+}
+
+/* Collapsed, the panel is just the pill -- no visible input until it's opened. Clicking the pill
+   (or focusing/typing, see AskAI.tsx) opens it first, which reveals this row. */
+.ask-ai:not(.ask-ai-open) .ask-ai-input-row {
+  display: none;
 }
 
 .ask-ai-input-row input {
