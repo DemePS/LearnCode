@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import {
   ApiError,
   GITHUB_LOGIN_URL,
@@ -13,6 +13,7 @@ import {
   listTemplates,
   logout,
   sendAction,
+  sendContact,
   startSession,
 } from "./api";
 import { ActivityFeed } from "./components/ActivityFeed";
@@ -87,10 +88,6 @@ const INTRO_STEPS: { icon: JSX.Element; title: string; text: string }[] = [
   },
 ];
 
-// Not rendered as text anywhere -- only used as the mailto: target, so the address itself never shows
-// up on screen.
-const CONTACT_MAILTO = "mailto:souleye.deme1902@gmail.com";
-
 const SESSION_STORAGE_KEY = "learncode.session_id";
 // Reserved action id the frontend's own "Back to roadmap" button always sends, regardless of what
 // action ids the agent invented for its own buttons on the current page (see PAGE_SYSTEM_PROMPT).
@@ -136,6 +133,15 @@ function App() {
   // "Continue with this roadmap" is a real POST (see continueTemplate), not a plain navigation, so
   // it needs its own busy flag to disable the button while it's in flight.
   const [continuing, setContinuing] = useState(false);
+  // The contact form's own fields and submit state -- kept here rather than in a separate component
+  // for the same reason the examples screen's state is (see above): one component already owns every
+  // other screen's state, and a form with three fields does not earn a second place to look.
+  const [contactName, setContactName] = useState("");
+  const [contactEmail, setContactEmail] = useState("");
+  const [contactMessage, setContactMessage] = useState("");
+  const [contactSending, setContactSending] = useState(false);
+  const [contactSent, setContactSent] = useState(false);
+  const [contactError, setContactError] = useState<string | null>(null);
   const [sessionId, setSessionId] = useState<string | null>(() =>
     localStorage.getItem(SESSION_STORAGE_KEY),
   );
@@ -564,6 +570,23 @@ function App() {
     }
   }
 
+  async function handleContactSubmit(e: FormEvent) {
+    e.preventDefault();
+    setContactSending(true);
+    setContactError(null);
+    try {
+      await sendContact(contactName.trim(), contactEmail.trim(), contactMessage.trim());
+      setContactSent(true);
+      setContactName("");
+      setContactEmail("");
+      setContactMessage("");
+    } catch (err) {
+      setContactError(messageFor(err));
+    } finally {
+      setContactSending(false);
+    }
+  }
+
   async function handleSignOut() {
     try {
       await logout();
@@ -599,7 +622,45 @@ function App() {
         <main>
           <h1>Contact</h1>
           <p>Questions, bug reports, feedback -- all welcome.</p>
-          <a className="btn btn-primary" href={CONTACT_MAILTO}>Email us</a>
+          {contactSent ? (
+            <p className="contact-sent">Sent -- thanks, we'll get back to you.</p>
+          ) : (
+            <form className="contact-form" onSubmit={handleContactSubmit}>
+              <label>
+                Name (optional)
+                <input
+                  type="text"
+                  value={contactName}
+                  onChange={(e) => setContactName(e.target.value)}
+                  disabled={contactSending}
+                />
+              </label>
+              <label>
+                Your email
+                <input
+                  type="email"
+                  required
+                  value={contactEmail}
+                  onChange={(e) => setContactEmail(e.target.value)}
+                  disabled={contactSending}
+                />
+              </label>
+              <label>
+                Message
+                <textarea
+                  required
+                  rows={5}
+                  value={contactMessage}
+                  onChange={(e) => setContactMessage(e.target.value)}
+                  disabled={contactSending}
+                />
+              </label>
+              {contactError && <p className="error">{contactError}</p>}
+              <button type="submit" className="btn btn-primary" disabled={contactSending}>
+                {contactSending ? "Sending…" : "Send"}
+              </button>
+            </form>
+          )}
         </main>
       </div>
     );

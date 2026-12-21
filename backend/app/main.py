@@ -28,6 +28,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .admin import router as admin_router
 from .auth import ensure_auth_configured, router as auth_router
+from .contact import router as contact_router
 from .db import init_db
 from .routes import router
 from .seed_templates import seed_templates
@@ -72,6 +73,7 @@ app.include_router(auth_router)
 app.include_router(router)
 app.include_router(admin_router)
 app.include_router(templates_router)
+app.include_router(contact_router)
 
 
 @app.on_event("startup")
