@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import {
   ApiError,
   GITHUB_LOGIN_URL,
@@ -13,6 +13,7 @@ import {
   listTemplates,
   logout,
   sendAction,
+  sendContact,
   startSession,
 } from "./api";
 import { ActivityFeed } from "./components/ActivityFeed";
@@ -132,6 +133,15 @@ function App() {
   // "Continue with this roadmap" is a real POST (see continueTemplate), not a plain navigation, so
   // it needs its own busy flag to disable the button while it's in flight.
   const [continuing, setContinuing] = useState(false);
+  // The contact form's own fields and submit state -- kept here rather than in a separate component
+  // for the same reason the examples screen's state is (see above): one component already owns every
+  // other screen's state, and a form with three fields does not earn a second place to look.
+  const [contactName, setContactName] = useState("");
+  const [contactEmail, setContactEmail] = useState("");
+  const [contactMessage, setContactMessage] = useState("");
+  const [contactSending, setContactSending] = useState(false);
+  const [contactSent, setContactSent] = useState(false);
+  const [contactError, setContactError] = useState<string | null>(null);
   const [sessionId, setSessionId] = useState<string | null>(() =>
     localStorage.getItem(SESSION_STORAGE_KEY),
   );
@@ -157,12 +167,22 @@ function App() {
   // reload lands on it instead of bouncing back to the sign-in pitch; the sub-state below (which
   // template, which exercise is open) is still a free look and is not itself persisted.
   const showExamples = route.screen === "examples";
+  // Its own screen too (/contact) -- a static page, reached from the landing page's own footer link,
+  // that needs no project and no sign-in, the same way "objective" itself needs neither.
+  const showContact = route.screen === "contact";
   // The roadmap's exercises, kept as the learner moves. Derived from `page` in one place rather than at
   // every setPage, because the pages that need it most (an exercise page) are the ones that carry no
   // roadmap: it is what lets the "move on" button's own open_action read as "Exercise 6: ..." there.
   const [exerciseIndex, setExerciseIndex] = useState<ExerciseIndex>(EMPTY_INDEX);
   useEffect(() => {
     if (page) setExerciseIndex((previous) => indexRoadmap(page, previous));
+  }, [page]);
+
+  // A page swap (roadmap -> an exercise, one exercise -> the next, "Back to roadmap") is a state
+  // update, not a real browser navigation, so nothing resets scroll on its own -- without this, a
+  // long exercise finished at the bottom left the *next* page's bottom in view instead of its top.
+  useEffect(() => {
+    window.scrollTo(0, 0);
   }, [page]);
 
   // The template list, fetched once the examples screen is first opened -- not before, since a
@@ -360,7 +380,8 @@ function App() {
       next.screen === "objective" ||
       next.screen === "projects" ||
       next.screen === "admin" ||
-      next.screen === "examples"
+      next.screen === "examples" ||
+      next.screen === "contact"
     )
       return;
     setResuming(true);
@@ -556,6 +577,23 @@ function App() {
     }
   }
 
+  async function handleContactSubmit(e: FormEvent) {
+    e.preventDefault();
+    setContactSending(true);
+    setContactError(null);
+    try {
+      await sendContact(contactName.trim(), contactEmail.trim(), contactMessage.trim());
+      setContactSent(true);
+      setContactName("");
+      setContactEmail("");
+      setContactMessage("");
+    } catch (err) {
+      setContactError(messageFor(err));
+    } finally {
+      setContactSending(false);
+    }
+  }
+
   async function handleSignOut() {
     try {
       await logout();
@@ -568,6 +606,71 @@ function App() {
 
   if (!authChecked) {
     return <div className="shell shell-centered">Loading…</div>;
+  }
+
+  if (showContact) {
+    return (
+      <div className="shell shell-centered">
+        <header className="topbar">
+          <span className="brand">LearnCode</span>
+          <div className="topbar-actions">
+            <button
+              className="btn btn-link"
+              onClick={() => {
+                const back = me ? { screen: "projects" as const } : { screen: "objective" as const };
+                navigate(back);
+                setRoute(back);
+              }}
+            >
+              ← Back
+            </button>
+          </div>
+        </header>
+        <main>
+          <h1>Contact</h1>
+          <p>Questions, bug reports, feedback -- all welcome.</p>
+          {contactSent ? (
+            <p className="contact-sent">Sent -- thanks, we'll get back to you.</p>
+          ) : (
+            <form className="contact-form" onSubmit={handleContactSubmit}>
+              <label>
+                Name (optional)
+                <input
+                  type="text"
+                  value={contactName}
+                  onChange={(e) => setContactName(e.target.value)}
+                  disabled={contactSending}
+                />
+              </label>
+              <label>
+                Your email
+                <input
+                  type="email"
+                  required
+                  value={contactEmail}
+                  onChange={(e) => setContactEmail(e.target.value)}
+                  disabled={contactSending}
+                />
+              </label>
+              <label>
+                Message
+                <textarea
+                  required
+                  rows={5}
+                  value={contactMessage}
+                  onChange={(e) => setContactMessage(e.target.value)}
+                  disabled={contactSending}
+                />
+              </label>
+              {contactError && <p className="error">{contactError}</p>}
+              <button type="submit" className="btn btn-primary" disabled={contactSending}>
+                {contactSending ? "Sending…" : "Send"}
+              </button>
+            </form>
+          )}
+        </main>
+      </div>
+    );
   }
 
   if (!me) {
@@ -747,6 +850,16 @@ function App() {
           >
             See some examples first
           </button>
+          <button
+            type="button"
+            className="btn btn-link"
+            onClick={() => {
+              navigate({ screen: "contact" });
+              setRoute({ screen: "contact" });
+            }}
+          >
+            Contact
+          </button>
         </div>
       </div>
     );
@@ -852,7 +965,9 @@ function App() {
             One sentence is enough -- e.g. "build a URL shortener in Python" or "learn React by
             building a Kanban board". An agent will design a real, GitHub-grounded project and
             break it into exercises you build one component at a time -- it may ask a quick
-            question first if your objective leaves something important open.
+            question first if your objective leaves something important open. The course itself
+            can be written in English, French, Spanish, German, or any other language -- just say
+            so (or write your objective in that language).
           </p>
           <textarea
             value={objective}

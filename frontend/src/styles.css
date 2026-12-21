@@ -259,6 +259,37 @@ main {
   color: var(--bad);
 }
 
+/* Minimal and functional on purpose -- a redesign pass is planned for this screen. */
+.contact-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 420px;
+}
+
+.contact-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.contact-form input,
+.contact-form textarea {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 10px;
+  color: var(--text);
+  font: inherit;
+  resize: vertical;
+}
+
+.contact-sent {
+  color: var(--good);
+}
+
 /* The sign-in screen, and the signed-in learner in the top bar. */
 .signin {
   max-width: 420px;

@@ -144,3 +144,12 @@ class AskRequest(BaseModel):
 
 class AskResponse(BaseModel):
     answer: str
+
+
+class ContactRequest(BaseModel):
+    """POST /api/contact: the contact page's own form, open to signed-out visitors too, so this
+    carries its own name/email rather than reading them off a logged-in user (see contact.py)."""
+
+    name: str = ""
+    email: str
+    message: str
