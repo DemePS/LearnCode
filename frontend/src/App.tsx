@@ -950,19 +950,16 @@ function App() {
       <div className="shell shell-centered shell-intro">
         <div className="intro-orb intro-orb-a" aria-hidden="true" />
         <div className="intro-orb intro-orb-b" aria-hidden="true" />
-        <div className="intro-lang-switch" role="group" aria-label="Language">
+        <select
+          className="intro-lang-select"
+          aria-label="Language"
+          value={landingLang}
+          onChange={(e) => setLandingLang(e.target.value as LandingLang)}
+        >
           {LANDING_LANGS.map(({ code, label }) => (
-            <button
-              key={code}
-              type="button"
-              className={`intro-lang-btn${code === landingLang ? " active" : ""}`}
-              onClick={() => setLandingLang(code)}
-              aria-pressed={code === landingLang}
-            >
-              {label}
-            </button>
+            <option key={code} value={code}>{label}</option>
           ))}
-        </div>
+        </select>
         <div className="signin intro">
           <div className="intro-content">
             <div className="intro-pitch">

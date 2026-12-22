@@ -522,38 +522,40 @@ main {
     linear-gradient(160deg, #0a0f0c 0%, #0d1512 55%, #0a110d 100%);
 }
 
-/* Fixed light-on-dark, same reasoning as .intro-credit and .signin.intro's own hardcoded colors:
-   this sits on the same dark photo background regardless of the app's own theme toggle (which this
-   screen doesn't even show a control for). */
-.intro-lang-switch {
+/* One compact control, not four always-visible pill buttons -- a single "EN" dropdown reads as a
+   small utility in the corner (closer to how a confident product nav treats a language switcher),
+   rather than a row of buttons competing for attention next to the actual sign-in CTA.
+   Fixed light-on-dark, same reasoning as .signin.intro's own hardcoded colors: this sits on the
+   same dark hero background regardless of the app's own theme toggle (which this screen doesn't
+   even show a control for). */
+.intro-lang-select {
   position: absolute;
   z-index: 2;
   top: 16px;
   right: 16px;
-  display: flex;
-  gap: 2px;
-}
-
-.intro-lang-btn {
-  border: none;
-  background: rgba(255, 255, 255, 0.08);
-  color: rgba(255, 255, 255, 0.55);
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23ffffff8c' stroke-width='1.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+      no-repeat right 10px center,
+    rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.75);
   font: inherit;
-  font-size: 0.72rem;
+  font-size: 0.78rem;
   font-weight: 600;
   letter-spacing: 0.02em;
-  padding: 5px 9px;
+  padding: 6px 26px 6px 12px;
   border-radius: 999px;
   cursor: pointer;
 }
 
-.intro-lang-btn:hover {
-  background: rgba(255, 255, 255, 0.14);
-  color: rgba(255, 255, 255, 0.85);
+.intro-lang-select:hover {
+  background-color: rgba(255, 255, 255, 0.11);
+  color: #fff;
 }
 
-.intro-lang-btn.active {
-  background: rgba(46, 125, 91, 0.35);
+.intro-lang-select option {
+  background: #0d1512;
   color: #fff;
 }
 
