@@ -598,6 +598,33 @@ def test_another_user_cannot_read_act_or_ask(client, as_user):
     assert client.get("/api/learn").json()["sessions"] == []
 
 
+def test_ask_warmup_is_free_and_does_not_create_a_page(client, as_user, database):
+    # Fired by the frontend when a page opens, before the learner has asked anything -- must never
+    # cost a model call (no answer to return) or touch the session's page history.
+    as_user()
+    sid = client.post("/api/learn/start", json={"objective": "x", "history": []}).json()["session_id"]
+    with database.session_scope() as s:
+        from app import db
+        before = s.query(db.Page).filter_by(session_id=sid).count()
+
+    response = client.post(f"/api/learn/{sid}/ask/warmup")
+    assert response.status_code == 204
+    assert response.content == b""
+
+    with database.session_scope() as s:
+        from app import db
+        after = s.query(db.Page).filter_by(session_id=sid).count()
+    assert after == before
+
+
+def test_another_user_cannot_warmup_someone_elses_session(client, as_user):
+    as_user()
+    sid = client.post("/api/learn/start", json={"objective": "mine", "history": []}).json()["session_id"]
+
+    as_user(login="bob", github_id=2)
+    assert client.post(f"/api/learn/{sid}/ask/warmup").status_code == 404
+
+
 def test_deleting_a_project_removes_its_pages_row_and_workspace(client, as_user, monkeypatch):
     as_user()
     monkeypatch.setattr(agent, "_grounding_note", lambda ui: None)

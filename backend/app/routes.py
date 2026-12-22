@@ -499,3 +499,14 @@ async def ask(session_id: str, body: AskRequest, user: User = Depends(current_us
     finally:
         lock.release()
     return AskResponse(answer=answer)
+
+
+@router.post("/{session_id}/ask/warmup", status_code=204)
+async def ask_warmup(session_id: str, user: User = Depends(current_user)) -> None:
+    """Fired once by the frontend when a project page opens (see AskAI.tsx), before the learner has
+    asked anything: pays agent.warmup()'s one-time, process-wide setup cost now rather than on their
+    first real question. Not gated by the turn lock -- it never touches a turn or the page history,
+    so it is safe to run alongside a /start or /action already in flight for this session."""
+    _own_session(session_id, user)
+    workspace = store.workspace_for(session_id)
+    await run_in_threadpool(agent.warmup, workspace)

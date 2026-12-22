@@ -1461,3 +1461,16 @@ def ask(workspace: Path, question: str, context: dict, github_token: str | None 
     answer = ui.final_text.strip()
     store.save_ask_exchange(workspace.name, question, answer)
     return answer
+
+
+def warmup(workspace: Path) -> None:
+    """Pay _agent_session's one-time, process-wide setup cost (cleanup.run_once's old-backup sweep,
+    discover_skills' filesystem scan, connect_configured_servers) ahead of the learner's first real
+    Ask AI question, instead of on it. Opens and closes a session exactly like ask() does, but never
+    calls send(): there is no model call here, so this costs nothing per visitor, however often the
+    frontend fires it (see routes.py's /ask/warmup, called once when the page opens).
+
+    Only the first call across the whole process actually pays anything -- every call after that, by
+    any session, finds the one-time work already done and returns near-instantly."""
+    with _agent_session(workspace, CaptureUI(prefix=workspace.name), ASK_TOOLS, True):
+        pass
