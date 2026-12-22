@@ -700,12 +700,13 @@ main {
 .intro-steps li:nth-child(3) { animation-delay: 0.25s; }
 .intro-steps li:nth-child(4) { animation-delay: 0.35s; }
 
-/* A row of cards, not a vertical list: each step is one short blurb, so three of them side by side
-   fill the width that used to sit empty around a single narrow list. Stacks to one column under
-   680px, where three cards squeezed side by side would be narrower than their own padding. */
+/* A grid of cards, not a vertical list: each step is one short blurb, so laying them out two by two
+   fills the width that used to sit empty around a single narrow list, with more room per card than
+   four-across would leave the longest blurb (the first step). Stacks to one column under 680px,
+   where even two cards side by side would be narrower than their own padding. */
 .intro-steps-cards {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 20px;
   margin-bottom: 0;
 }

@@ -54,7 +54,7 @@ function goToSignIn() {
   window.location.href = GITHUB_LOGIN_URL;
 }
 
-/** The three steps' icons on the pre-sign-in intro screen (plain inline SVG -- no image asset or
+/** The four steps' icons on the pre-sign-in intro screen (plain inline SVG -- no image asset or
  * icon library, since nothing here is a screenshot of the real product), language-independent and so
  * kept apart from their title/text, which come from i18n/landing.ts and are zipped with these by
  * position (see INTRO_STEPS's render below). Module scope because the content is static; recreating
@@ -73,6 +73,11 @@ const INTRO_ICONS: JSX.Element[] = [
       strokeLinecap="round" strokeLinejoin="round">
     <path d="m8 9-4 3 4 3m8-6 4 3-4 3" />
     <path d="m10.5 16 1.5 1.5L15 14" />
+  </svg>,
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
+      strokeLinecap="round" strokeLinejoin="round">
+    <circle cx="12" cy="12" r="9" />
+    <path d="M3 12h18M12 3c2.5 2.6 4 6 4 9s-1.5 6.4-4 9c-2.5-2.6-4-6-4-9s1.5-6.4 4-9Z" />
   </svg>,
 ];
 

@@ -1,7 +1,7 @@
 /** Translations for the pre-sign-in landing pitch only (the "Save yourself from tutorial hell"
  * screen) -- not the whole app, and not the examples browser it links to, which stays English for
  * now. A visitor's own objective, and the course the agent writes from it, are a separate thing
- * already covered by the first step's own text below: the agent writes in whatever language the
+ * already covered by the fourth step's own text below: the agent writes in whatever language the
  * objective is in, or whatever the learner asks for, independent of what this pitch is shown in. */
 
 export type LandingLang = "en" | "fr" | "es" | "de";
@@ -26,8 +26,7 @@ export const LANDING_COPY: Record<LandingLang, LandingCopy> = {
         text: 'One sentence is enough -- "I want to learn AI engineering with Python", "I want to '
           + 'learn data engineering on AWS", "I want to learn quantum computing with Rust". It may '
           + "ask one quick question first, including your experience level, so the project matches "
-          + "where you are. The course itself can be written in English, French, Spanish, German, "
-          + "or any other language -- just say so, or write your objective in that language.",
+          + "where you are.",
       },
       {
         title: "An agent designs a real project, broken into exercises",
@@ -39,6 +38,11 @@ export const LANDING_COPY: Record<LandingLang, LandingCopy> = {
         text: "Every exercise shows you the full project files to copy in, one small change left "
           + "for you to make yourself, and the real commands to run -- with Ask AI there if you get "
           + "stuck.",
+      },
+      {
+        title: "Written in any language of your choice",
+        text: "The course itself can be written in English, French, Spanish, German, or any other "
+          + "language -- just say so, or write your objective in that language.",
       },
     ],
     signIn: "Sign in with GitHub",
@@ -53,9 +57,7 @@ export const LANDING_COPY: Record<LandingLang, LandingCopy> = {
         text: 'Une phrase suffit -- « je veux apprendre l\u2019ingénierie IA avec Python », « je veux '
           + 'apprendre l\u2019ingénierie des données sur AWS », « je veux apprendre l\u2019informatique '
           + "quantique avec Rust ». Il peut d'abord poser une question rapide, notamment sur votre "
-          + "niveau d'expérience, pour que le projet corresponde à votre niveau. Le cours lui-même "
-          + "peut être rédigé en anglais, français, espagnol, allemand, ou toute autre langue -- il "
-          + "suffit de le préciser, ou d'écrire votre objectif dans cette langue.",
+          + "niveau d'expérience, pour que le projet corresponde à votre niveau.",
       },
       {
         title: "Un agent conçoit un vrai projet, découpé en exercices",
@@ -67,6 +69,11 @@ export const LANDING_COPY: Record<LandingLang, LandingCopy> = {
         text: "Chaque exercice vous montre tous les fichiers du projet à copier, un petit changement "
           + "à faire vous-même, et les vraies commandes à lancer -- avec Ask AI pour vous aider en "
           + "cas de blocage.",
+      },
+      {
+        title: "Rédigé dans la langue de votre choix",
+        text: "Le cours lui-même peut être rédigé en anglais, français, espagnol, allemand, ou toute "
+          + "autre langue -- il suffit de le préciser, ou d'écrire votre objectif dans cette langue.",
       },
     ],
     signIn: "Se connecter avec GitHub",
@@ -81,9 +88,7 @@ export const LANDING_COPY: Record<LandingLang, LandingCopy> = {
         text: 'Con una frase basta -- "quiero aprender ingeniería de IA con Python", "quiero '
           + 'aprender ingeniería de datos en AWS", "quiero aprender computación cuántica con Rust". '
           + "Puede que te haga una pregunta rápida primero, incluido tu nivel de experiencia, para "
-          + "que el proyecto se ajuste a ti. El curso en sí puede escribirse en inglés, francés, "
-          + "español, alemán o cualquier otro idioma -- basta con decirlo, o escribir tu objetivo en "
-          + "ese idioma.",
+          + "que el proyecto se ajuste a ti.",
       },
       {
         title: "Un agente diseña un proyecto real, dividido en ejercicios",
@@ -95,6 +100,11 @@ export const LANDING_COPY: Record<LandingLang, LandingCopy> = {
         text: "Cada ejercicio te muestra todos los archivos del proyecto para copiar, un pequeño "
           + "cambio que debes hacer tú mismo, y los comandos reales para ejecutar -- con Ask AI ahí "
           + "si te atascas.",
+      },
+      {
+        title: "Escrito en el idioma que elijas",
+        text: "El curso en sí puede escribirse en inglés, francés, español, alemán o cualquier otro "
+          + "idioma -- basta con decirlo, o escribir tu objetivo en ese idioma.",
       },
     ],
     signIn: "Iniciar sesión con GitHub",
@@ -109,9 +119,7 @@ export const LANDING_COPY: Record<LandingLang, LandingCopy> = {
         text: 'Ein Satz reicht -- "ich möchte KI-Engineering mit Python lernen", "ich möchte Data '
           + 'Engineering auf AWS lernen", "ich möchte Quantencomputing mit Rust lernen". Es stellt '
           + "dir vielleicht zuerst eine kurze Frage, etwa nach deinem Erfahrungslevel, damit das "
-          + "Projekt zu dir passt. Der Kurs selbst kann auf Englisch, Französisch, Spanisch, Deutsch "
-          + "oder in jeder anderen Sprache verfasst werden -- sag es einfach, oder schreib dein Ziel "
-          + "in dieser Sprache.",
+          + "Projekt zu dir passt.",
       },
       {
         title: "Ein Agent entwirft ein echtes Projekt, aufgeteilt in Übungen",
@@ -123,6 +131,12 @@ export const LANDING_COPY: Record<LandingLang, LandingCopy> = {
         text: "Jede Übung zeigt dir alle Projektdateien zum Kopieren, eine kleine Änderung, die du "
           + "selbst vornimmst, und die echten Befehle zum Ausführen -- mit Ask AI zur Hilfe, falls du "
           + "nicht weiterkommst.",
+      },
+      {
+        title: "Verfasst in der Sprache deiner Wahl",
+        text: "Der Kurs selbst kann auf Englisch, Französisch, Spanisch, Deutsch oder in jeder "
+          + "anderen Sprache verfasst werden -- sag es einfach, oder schreib dein Ziel in dieser "
+          + "Sprache.",
       },
     ],
     signIn: "Mit GitHub anmelden",
