@@ -213,6 +213,34 @@ def _mermaid_problems(content: str) -> list[str]:
                        f"destination node right after it, on the same line; splitting them onto two "
                        f"lines parses as a dangling edge with no target, which mermaid rejects. Put "
                        f"the destination node right after the arrow, on the one line.")
+        # A sequence diagram's message/note text (after its own ": ") is normally unquoted free text,
+        # so the in_quotes-gated check above never sees a ";" written there at all -- two real
+        # failures ("...it; it is NOT done", "...it; Service still has...") broke the parser exactly
+        # the same way a quoted one does. A lone trailing ";" is left alone: mermaid accepts it as an
+        # optional statement terminator, and nothing seen in practice has used it any other way.
+        #
+        # Gated on the diagram actually being a sequenceDiagram, not on a line merely looking like
+        # one (an arrow and a ": " can both appear in an ordinary flowchart label too, e.g.
+        # A["Time: 10:00"] --> B) -- that gate is what keeps this from re-flagging, under a
+        # different message, text a flowchart's own quoted-label check above already caught.
+        if not source.lstrip().startswith("sequenceDiagram"):
+            continue
+        for line_no, raw_line in enumerate(source.split("\n"), start=1):
+            colon_at = raw_line.find(": ")
+            if colon_at == -1:
+                continue
+            tail = raw_line[colon_at + 2:]
+            scan = tail[:-1] if tail.rstrip().endswith(";") and tail.count(";") == 1 else tail
+            in_q = False
+            for j, ch in enumerate(scan):
+                if ch == '"':
+                    in_q = not in_q
+                elif ch == ";" and not in_q and not _QUOT_ENTITY_RE.search(scan[:j]):
+                    out.append(f'  A mermaid diagram has a literal ";" in a sequence message or note\'s '
+                               f"text, on line {line_no} of the diagram -- unquoted free text breaks "
+                               f'the parser on ";" exactly like a quoted label does. Remove it (a '
+                               f"period or dash works instead).")
+                    break
     return out
 
 
