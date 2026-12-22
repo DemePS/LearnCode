@@ -206,3 +206,11 @@ export function askQuestion(
   }).then(asJson<AskResponse>);
 }
 
+/** Fire-and-forget: pays the backend's one-time, process-wide Ask AI setup cost now, while the
+ * learner is just looking at the page, instead of on their first real question (see agent.py's
+ * warmup()). No answer to wait for and nothing useful to do with a failure -- the worst case is
+ * just that the next real question pays the cost it would have anyway. */
+export function warmupAskAI(sessionId: string): void {
+  fetch(`/api/learn/${sessionId}/ask/warmup`, { method: "POST" }).catch(() => {});
+}
+

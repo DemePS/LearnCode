@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { askQuestion } from "../api";
+import { useEffect, useState } from "react";
+import { askQuestion, warmupAskAI } from "../api";
 import { Md } from "./Md";
 import type { Page } from "../types";
 
@@ -21,6 +21,12 @@ export function AskAI({ sessionId, page }: { sessionId: string; page?: Page | nu
   const [question, setQuestion] = useState("");
   const [asking, setAsking] = useState(false);
   const [history, setHistory] = useState<Exchange[]>([]);
+
+  // Fired once when this page opens, whether or not the learner ever asks anything -- see
+  // warmupAskAI's own comment for why that's free to do.
+  useEffect(() => {
+    warmupAskAI(sessionId);
+  }, [sessionId]);
 
   async function send(q: string) {
     const text = q.trim();
