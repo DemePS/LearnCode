@@ -1366,6 +1366,11 @@ main {
    showing real source code whose own colours (syntax highlighting) are part of what it's teaching --
    unlike the rest of the page, which freely restyles itself with the theme, flipping these around
    the learner's pick would make a snippet look like a different, unfamiliar block each time. */
+/* The scrolling itself lives on the <code> child (below), not here -- overflow-x and the button's
+   own position: absolute on the *same* element meant the button scrolled along with the code
+   instead of staying put, since an absolutely positioned child moves with its containing block's
+   scroll offset. Keeping this element itself unscrolled is what lets the button stay pinned to a
+   fixed visual corner while only the code underneath it scrolls. */
 .block-markdown pre {
   position: relative;
   background: #0b0d12;
@@ -1373,12 +1378,11 @@ main {
   border-radius: 8px;
   padding: 12px 14px;
   margin: 14px 0;
-  overflow-x: auto;
   line-height: 1.5;
 }
 
 /* Pinned to the block's own top-right corner, not the viewport's, so it stays put while a wide
-   snippet scrolls horizontally underneath it. */
+   snippet scrolls horizontally underneath it (see .block-markdown pre's own comment above). */
 .md-copy-btn {
   position: absolute;
   top: 8px;
@@ -1405,9 +1409,17 @@ main {
 }
 
 .block-markdown pre code {
+  display: block;
+  overflow-x: auto;
   background: none;
   border: 0;
   padding: 0;
+  /* Narrower than the block itself, not just padded -- padding on a scrolling element only shows up
+     once scrolled to its far edge, so it cannot keep this corner clear at every scroll position.
+     Shrinking the box leaves a permanent gutter the button (pinned to .block-markdown pre, outside
+     this scrolling box) sits in, so it never sits over code text no matter where the line is
+     scrolled to. */
+  width: calc(100% - 58px);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 0.86rem;
   color: #e6e8eb;
