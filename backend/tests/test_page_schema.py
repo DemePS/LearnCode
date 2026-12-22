@@ -287,6 +287,38 @@ def test_a_quoted_colon_inside_a_flowchart_label_is_not_mistaken_for_a_sequence_
     assert not any("sequence message or note" in p for p in problems)
 
 
+def test_an_unquoted_label_with_a_nested_paren_is_reported():
+    # Real failure seen in production: F[(doc_chunks content, source, embedding vector(1536))] --
+    # mermaid's lexer always tokenizes an unquoted "(" as a shape-open, even mid-label, so the one in
+    # "vector(1536)" broke the cylinder shape's own delimiting pair.
+    roadmap = roadmap_page()
+    roadmap["blocks"][0] = _markdown_with(
+        'flowchart LR\n  E --> F[(doc_chunks, embedding vector(1536))]\n')
+    problems = ps.validate_roadmap_page(roadmap)
+    assert any("unquoted node label" in p for p in problems)
+
+
+def test_a_plain_cylinder_shape_with_no_nested_paren_is_not_flagged():
+    # F[(cache)] is an ordinary, parser-safe cylinder shape: its only "(" and ")" are the shape's own
+    # delimiting pair, not a second one nested inside the label text.
+    roadmap = roadmap_page()
+    roadmap["blocks"][0] = _markdown_with('flowchart LR\n  E --> F[(cache)]\n')
+    assert ps.validate_roadmap_page(roadmap) == []
+
+
+def test_an_unquoted_box_label_with_a_paren_is_reported():
+    roadmap = roadmap_page()
+    roadmap["blocks"][0] = _markdown_with('flowchart LR\n  A --> B[call foo(x)]\n')
+    problems = ps.validate_roadmap_page(roadmap)
+    assert any("unquoted node label" in p for p in problems)
+
+
+def test_a_quoted_label_with_parens_is_not_flagged():
+    roadmap = roadmap_page()
+    roadmap["blocks"][0] = _markdown_with('flowchart LR\n  A --> B["call foo(x)"]\n')
+    assert ps.validate_roadmap_page(roadmap) == []
+
+
 def test_a_mermaid_problem_in_an_exercise_is_reported_with_its_index():
     exercise = exercise_page()
     exercise["blocks"][0] = _markdown_with('flowchart TD\n  A["bad; label"] --> B["ok"]\n')

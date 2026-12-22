@@ -159,6 +159,14 @@ _QUOT_ENTITY_RE = re.compile(r"[#&]quot$", re.IGNORECASE)
 # target, then B re-declared as a lone node -- and mermaid rejects the dangling one outright.
 _DANGLING_EDGE_RE = re.compile(r"(?:<?--+[-.]*[>ox]|<?==+>)(?:\|[^|\n]*\|)?[ \t]*$", re.MULTILINE)
 
+# A `[...]`-shaped flowchart node's label: real failure seen in production, in a cylinder shape
+# `F[(doc_chunks ... embedding vector(1536))]` -- mermaid's lexer always tokenizes an unquoted "("
+# specially (as a shape-open), even mid-label, so a second one further in breaks the parser the same
+# way the cylinder's own delimiting pair would not have. Excludes a properly quoted label (starts
+# with '"', handled by the checks above) by requiring the regex not match one at all: right after
+# "[" a '"' is outside the character class, so it can only match here when the label is unquoted.
+_UNQUOTED_BRACKET_LABEL_RE = re.compile(r"\[([^\[\]\"\n]*)\]")
+
 
 def _mermaid_problems(content: str) -> list[str]:
     """Syntax mistakes inside ```mermaid fenced blocks that are known, from real failures, to break
@@ -213,6 +221,20 @@ def _mermaid_problems(content: str) -> list[str]:
                        f"destination node right after it, on the same line; splitting them onto two "
                        f"lines parses as a dangling edge with no target, which mermaid rejects. Put "
                        f"the destination node right after the arrow, on the one line.")
+        for m in _UNQUOTED_BRACKET_LABEL_RE.finditer(source):
+            label = m.group(1)
+            if not label:
+                continue
+            # A properly quoted label never reaches here at all (see the regex's own comment), so an
+            # unquoted one is flagged only for a "(" that is not the cylinder shape's own single
+            # wrapping pair, e.g. F[(cache)] is a normal, parser-safe cylinder with label "cache".
+            inner = label[1:-1] if label.startswith("(") and label.endswith(")") else label
+            if "(" in inner or ")" in inner:
+                line_no = source.count("\n", 0, m.start()) + 1
+                out.append(f'  A mermaid diagram has an unquoted node label containing "(" or ")" on '
+                           f"line {line_no} of the diagram -- mermaid's lexer always treats an "
+                           f'unquoted "(" as the start of a shape, even mid-label, so a second one '
+                           f'breaks the parser. Quote the whole label (`["{label}"]`) instead.')
         # A sequence diagram's message/note text (after its own ": ") is normally unquoted free text,
         # so the in_quotes-gated check above never sees a ";" written there at all -- two real
         # failures ("...it; it is NOT done", "...it; Service still has...") broke the parser exactly
