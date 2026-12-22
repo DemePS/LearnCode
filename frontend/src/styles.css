@@ -590,19 +590,26 @@ main {
   50% { transform: translate(4%, 3%) scale(1.08); }
 }
 
-/* The intro is read top to bottom, unlike the centered sign-in pitch, and has more to fit. */
+/* The intro is read top to bottom, unlike the centered sign-in pitch, and has more to fit.
+   This panel is the whole screen now, not a small card floating in a sea of empty hero background
+   -- .shell-centered's own padding (see above) is what used to box it in on anything wider than a
+   laptop. .intro-content below is what keeps the actual prose at a readable width inside it. */
 .signin.intro {
   position: relative;
   z-index: 1;
-  max-width: 560px;
+  width: 100%;
+  min-height: 100vh;
+  margin: -24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   text-align: left;
-  padding: 36px 40px;
-  border-radius: 20px;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  backdrop-filter: blur(6px);
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
   animation: intro-card-in 0.5s ease both;
+}
+
+.intro-content {
+  width: min(640px, 100%);
+  padding: 24px;
 }
 
 .signin.intro h1 {
