@@ -210,6 +210,115 @@ def test_a_backslash_escaped_quote_inside_a_mermaid_label_is_reported():
     assert any("backslash-escaped quote" in p for p in problems)
 
 
+def test_quot_entity_is_not_mistaken_for_a_literal_semicolon():
+    # Real false positive: #quot; is mermaid's own escape for a literal quote (what the
+    # backslash-escaped-quote check above tells the model to use instead), and its trailing ";" is
+    # entity punctuation, not the kind of semicolon the check above exists to catch.
+    roadmap = roadmap_page()
+    roadmap["blocks"][0] = _markdown_with(
+        'flowchart TD\n  A["say #quot;hi#quot; to the server"] --> B["next"]\n')
+    problems = ps.validate_roadmap_page(roadmap)
+    assert not any("literal \";\"" in p for p in problems)
+
+
+def test_a_dangling_labelled_edge_split_across_two_lines_is_reported():
+    # Real failure seen in production: the model wrapped a long labelled edge onto a second line,
+    # which mermaid parses as a dangling edge with no destination, not one continuous statement.
+    roadmap = roadmap_page()
+    roadmap["blocks"][0] = _markdown_with(
+        'flowchart LR\n  A["builder"] -->|"a label"|\n  B["runtime"]\n')
+    problems = ps.validate_roadmap_page(roadmap)
+    assert any("nothing after it" in p for p in problems)
+
+
+def test_a_dangling_unlabelled_edge_split_across_two_lines_is_reported():
+    roadmap = roadmap_page()
+    roadmap["blocks"][0] = _markdown_with('flowchart LR\n  A["builder"] -->\n  B["runtime"]\n')
+    problems = ps.validate_roadmap_page(roadmap)
+    assert any("nothing after it" in p for p in problems)
+
+
+def test_a_complete_labelled_edge_on_one_line_is_not_flagged_as_dangling():
+    roadmap = roadmap_page()
+    roadmap["blocks"][0] = _markdown_with(
+        'flowchart LR\n  A["builder"] -->|"a label"| B["runtime"]\n')
+    assert ps.validate_roadmap_page(roadmap) == []
+
+
+def test_a_literal_semicolon_in_a_sequence_message_is_reported():
+    # Real failure seen in production: `G-->>M: you proposed it; it is NOT done` -- sequence message
+    # text is unquoted, so the quoted-label check above never sees this ";" at all.
+    roadmap = roadmap_page()
+    roadmap["blocks"][0] = _markdown_with(
+        'sequenceDiagram\n  participant A\n  participant B\n  A->>B: you proposed it; it is NOT done\n')
+    problems = ps.validate_roadmap_page(roadmap)
+    assert any("sequence message or note" in p for p in problems)
+
+
+def test_a_literal_semicolon_in_a_sequence_note_is_reported():
+    # Real failure seen in production: `Note over P: drill: kill the pod. ... drops it; Service
+    # still has another endpoint.` -- same unquoted-text gap as the message case above.
+    roadmap = roadmap_page()
+    roadmap["blocks"][0] = _markdown_with(
+        'sequenceDiagram\n  participant P\n  Note over P: a pod dies; a replica takes over\n')
+    problems = ps.validate_roadmap_page(roadmap)
+    assert any("sequence message or note" in p for p in problems)
+
+
+def test_a_trailing_semicolon_on_a_sequence_message_is_not_flagged():
+    # Mermaid accepts a lone ";" as an optional statement terminator -- only a mid-text one has ever
+    # actually broken parsing in practice.
+    roadmap = roadmap_page()
+    roadmap["blocks"][0] = _markdown_with(
+        'sequenceDiagram\n  participant A\n  participant B\n  A->>B: all good;\n')
+    assert ps.validate_roadmap_page(roadmap) == []
+
+
+def test_a_quoted_colon_inside_a_flowchart_label_is_not_mistaken_for_a_sequence_message():
+    # "Time: 10:00" inside a flowchart node's own quoted label contains ": ", but this is not a
+    # sequence diagram at all -- must not trip the check above.
+    roadmap = roadmap_page()
+    roadmap["blocks"][0] = _markdown_with(
+        'flowchart TD\n  A["Time: 10:00; after hours"] --> B["Next"]\n')
+    problems = ps.validate_roadmap_page(roadmap)
+    # Still caught (it's a real ";" inside a quoted label), just by the quoted-label check, not the
+    # sequence-message one -- the point of this test is which message it gets.
+    assert any("literal \";\" inside a quoted label" in p for p in problems)
+    assert not any("sequence message or note" in p for p in problems)
+
+
+def test_an_unquoted_label_with_a_nested_paren_is_reported():
+    # Real failure seen in production: F[(doc_chunks content, source, embedding vector(1536))] --
+    # mermaid's lexer always tokenizes an unquoted "(" as a shape-open, even mid-label, so the one in
+    # "vector(1536)" broke the cylinder shape's own delimiting pair.
+    roadmap = roadmap_page()
+    roadmap["blocks"][0] = _markdown_with(
+        'flowchart LR\n  E --> F[(doc_chunks, embedding vector(1536))]\n')
+    problems = ps.validate_roadmap_page(roadmap)
+    assert any("unquoted node label" in p for p in problems)
+
+
+def test_a_plain_cylinder_shape_with_no_nested_paren_is_not_flagged():
+    # F[(cache)] is an ordinary, parser-safe cylinder shape: its only "(" and ")" are the shape's own
+    # delimiting pair, not a second one nested inside the label text.
+    roadmap = roadmap_page()
+    roadmap["blocks"][0] = _markdown_with('flowchart LR\n  E --> F[(cache)]\n')
+    assert ps.validate_roadmap_page(roadmap) == []
+
+
+def test_an_unquoted_box_label_with_a_paren_is_reported():
+    roadmap = roadmap_page()
+    roadmap["blocks"][0] = _markdown_with('flowchart LR\n  A --> B[call foo(x)]\n')
+    problems = ps.validate_roadmap_page(roadmap)
+    assert any("unquoted node label" in p for p in problems)
+
+
+def test_a_quoted_label_with_parens_is_not_flagged():
+    roadmap = roadmap_page()
+    roadmap["blocks"][0] = _markdown_with('flowchart LR\n  A --> B["call foo(x)"]\n')
+    assert ps.validate_roadmap_page(roadmap) == []
+
+
 def test_a_mermaid_problem_in_an_exercise_is_reported_with_its_index():
     exercise = exercise_page()
     exercise["blocks"][0] = _markdown_with('flowchart TD\n  A["bad; label"] --> B["ok"]\n')

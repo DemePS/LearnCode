@@ -145,6 +145,28 @@ def _chat_problem(actions: list[str]) -> list[str]:
 
 _MERMAID_FENCE_RE = re.compile(r"```mermaid\n(.*?)```", re.DOTALL)
 
+# Immediately before a ";" this is mermaid's own escape for a literal quote in a label (see the
+# backslash-escaped-quote check below, which tells the model to use it) -- its trailing ";" is entity
+# punctuation, not the semicolon the check above is looking for, and must not be flagged by it. A
+# numeric entity like "&#59;" is excluded on purpose: it still decodes to an actual ";" character, so
+# it breaks the parser exactly like a raw one (see test_a_semicolon_escaped_as_an_html_entity...).
+_QUOT_ENTITY_RE = re.compile(r"[#&]quot$", re.IGNORECASE)
+
+# A flowchart edge -- an arrow, optionally with a |"label"| -- with nothing after it on its own line:
+# real failure seen in production, where the model wrapped a long labelled edge onto a second line
+# (`A -->|"label"|\n  B["..."]`), splitting what mermaid requires as a single unbroken statement. The
+# arrow and its destination node parse as two unrelated statements instead -- a dangling edge with no
+# target, then B re-declared as a lone node -- and mermaid rejects the dangling one outright.
+_DANGLING_EDGE_RE = re.compile(r"(?:<?--+[-.]*[>ox]|<?==+>)(?:\|[^|\n]*\|)?[ \t]*$", re.MULTILINE)
+
+# A `[...]`-shaped flowchart node's label: real failure seen in production, in a cylinder shape
+# `F[(doc_chunks ... embedding vector(1536))]` -- mermaid's lexer always tokenizes an unquoted "("
+# specially (as a shape-open), even mid-label, so a second one further in breaks the parser the same
+# way the cylinder's own delimiting pair would not have. Excludes a properly quoted label (starts
+# with '"', handled by the checks above) by requiring the regex not match one at all: right after
+# "[" a '"' is outside the character class, so it can only match here when the label is unquoted.
+_UNQUOTED_BRACKET_LABEL_RE = re.compile(r"\[([^\[\]\"\n]*)\]")
+
 
 def _mermaid_problems(content: str) -> list[str]:
     """Syntax mistakes inside ```mermaid fenced blocks that are known, from real failures, to break
@@ -161,7 +183,7 @@ def _mermaid_problems(content: str) -> list[str]:
         for i, ch in enumerate(source):
             if ch == '"':
                 in_quotes = not in_quotes
-            elif ch == ";" and in_quotes:
+            elif ch == ";" and in_quotes and not _QUOT_ENTITY_RE.search(source[:i]):
                 out.append(f'  A mermaid diagram has a literal ";" inside a quoted label, on line '
                            f"{line} of the diagram -- mermaid treats \";\" as a statement separator "
                            f"even mid-text, which breaks the parser. Remove it (a period or dash "
@@ -192,6 +214,55 @@ def _mermaid_problems(content: str) -> list[str]:
             if ch == '"':
                 in_quotes = not in_quotes
             i += 1
+        for m in _DANGLING_EDGE_RE.finditer(source):
+            line_no = source.count("\n", 0, m.start()) + 1
+            out.append(f"  A mermaid diagram has an edge (an arrow, optionally with a |\"label\"|) with "
+                       f"nothing after it on line {line_no} of the diagram -- mermaid requires the "
+                       f"destination node right after it, on the same line; splitting them onto two "
+                       f"lines parses as a dangling edge with no target, which mermaid rejects. Put "
+                       f"the destination node right after the arrow, on the one line.")
+        for m in _UNQUOTED_BRACKET_LABEL_RE.finditer(source):
+            label = m.group(1)
+            if not label:
+                continue
+            # A properly quoted label never reaches here at all (see the regex's own comment), so an
+            # unquoted one is flagged only for a "(" that is not the cylinder shape's own single
+            # wrapping pair, e.g. F[(cache)] is a normal, parser-safe cylinder with label "cache".
+            inner = label[1:-1] if label.startswith("(") and label.endswith(")") else label
+            if "(" in inner or ")" in inner:
+                line_no = source.count("\n", 0, m.start()) + 1
+                out.append(f'  A mermaid diagram has an unquoted node label containing "(" or ")" on '
+                           f"line {line_no} of the diagram -- mermaid's lexer always treats an "
+                           f'unquoted "(" as the start of a shape, even mid-label, so a second one '
+                           f'breaks the parser. Quote the whole label (`["{label}"]`) instead.')
+        # A sequence diagram's message/note text (after its own ": ") is normally unquoted free text,
+        # so the in_quotes-gated check above never sees a ";" written there at all -- two real
+        # failures ("...it; it is NOT done", "...it; Service still has...") broke the parser exactly
+        # the same way a quoted one does. A lone trailing ";" is left alone: mermaid accepts it as an
+        # optional statement terminator, and nothing seen in practice has used it any other way.
+        #
+        # Gated on the diagram actually being a sequenceDiagram, not on a line merely looking like
+        # one (an arrow and a ": " can both appear in an ordinary flowchart label too, e.g.
+        # A["Time: 10:00"] --> B) -- that gate is what keeps this from re-flagging, under a
+        # different message, text a flowchart's own quoted-label check above already caught.
+        if not source.lstrip().startswith("sequenceDiagram"):
+            continue
+        for line_no, raw_line in enumerate(source.split("\n"), start=1):
+            colon_at = raw_line.find(": ")
+            if colon_at == -1:
+                continue
+            tail = raw_line[colon_at + 2:]
+            scan = tail[:-1] if tail.rstrip().endswith(";") and tail.count(";") == 1 else tail
+            in_q = False
+            for j, ch in enumerate(scan):
+                if ch == '"':
+                    in_q = not in_q
+                elif ch == ";" and not in_q and not _QUOT_ENTITY_RE.search(scan[:j]):
+                    out.append(f'  A mermaid diagram has a literal ";" in a sequence message or note\'s '
+                               f"text, on line {line_no} of the diagram -- unquoted free text breaks "
+                               f'the parser on ";" exactly like a quoted label does. Remove it (a '
+                               f"period or dash works instead).")
+                    break
     return out
 
 

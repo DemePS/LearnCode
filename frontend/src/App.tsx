@@ -1106,10 +1106,15 @@ function App() {
           >
             {/* The turn keeps running in the background either way (see finishPendingRoadmap) --
                 this just lets the learner stop watching it, not stop it; ProjectList's own "tap to
-                resume" row is the way back in. */}
+                resume" row is the way back in. Disabled until turnSessionId is known: setRunning(true)
+                happens before startSession's response comes back (see handleStart), and the session
+                row this screen is about doesn't exist server-side until that response arrives --
+                navigating to the list in that narrow window would show it without the new project,
+                since the one GET racing ahead of the POST that creates it would just find nothing yet. */}
             <button
               type="button"
               className="btn btn-link"
+              disabled={!turnSessionId}
               onClick={() => {
                 navigate({ screen: "projects" });
                 setRoute({ screen: "projects" });
