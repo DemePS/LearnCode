@@ -368,7 +368,20 @@ _TOOL_TEXT = {
     "grep": "Searching the code of",
     "repo_log": "Checking the commit history of",
     "delete_clone": "Tidying up",
-    "load_skill": "Reading its own teaching notes",
+    "load_skill": "Reading its own notes on",
+}
+
+# load_skill's own argument is its SKILL.md frontmatter's name: slug (see _ensure_app_skills), not a
+# title meant for the learner to read. Map each to the plain-English title its own SKILL.md opens
+# with (its first "# " heading), so the feed reads "Reading its own notes on Calibrate The Learner"
+# rather than the raw slug. A skill added without an entry here still shows its slug, same as before.
+_SKILL_TITLES = {
+    "teach-as-you-build": "Teach As You Build",
+    "calibrate-the-learner": "Calibrate The Learner",
+    "ground-in-a-real-repo": "Ground In A Real Repo",
+    "plain-prose-style": "Plain Prose Style",
+    "mermaid-diagram-safety": "Mermaid Diagram Safety",
+    "write-the-exercise-page": "Write The Exercise Page",
 }
 
 
@@ -376,7 +389,7 @@ def _describe_tool(name: str) -> str:
     return _TOOL_TEXT.get(name, f"Using {name}")
 
 
-def _tidier(arguments: str) -> str:
+def _tidier(arguments: str, tool_name: str = "") -> str:
     """seedagent's tool_detail gives the arguments as a JSON-ish blob; this pulls out the readable
     value for the feed. Deliberately lazy: it is decoration on a status line, so anything it cannot
     parse is simply dropped rather than raising inside the UI callback."""
@@ -396,6 +409,8 @@ def _tidier(arguments: str) -> str:
                 # cloning is the interesting part, and that arrives separately as repo_url.
                 if key == "path" and parsed.get("repo_url"):
                     continue
+                if key == "name" and tool_name == "load_skill":
+                    return _SKILL_TITLES.get(value, value)[:90]
                 return value[:90]
         # No recognised key: fall back to the first short string value, which is nearly always the
         # thing being acted on.
@@ -444,6 +459,9 @@ class CaptureUI(UI):
         # in a real repository: absent = never called, "" = called and succeeded, else the failure message.
         self.tools_used: list[str] = []
         self.tool_failures: dict[str, str] = {}
+        # Set by tool_start, read by tool_detail: _tidier needs the tool's name, not just its
+        # arguments, to show a skill's own title instead of its load_skill(name=...) slug.
+        self._last_tool_name = ""
         self._prefix = f"[{prefix}] " if prefix else ""
         # When set, every tool call is also published to app/progress.py so the browser can show what
         # the agent is doing while the turn runs (see that module). Empty means "log only".
@@ -504,6 +522,7 @@ class CaptureUI(UI):
             # needing a second thread watching for cancellation.
             raise TurnCancelled(self._turn_id)
         _log.info("%s-> tool: %s", self._prefix, name)
+        self._last_tool_name = name
         if self._turn_id:
             progress.step(self._turn_id, _describe_tool(name), kind="work")
 
@@ -512,7 +531,7 @@ class CaptureUI(UI):
         # The arguments are what make a step concrete ("yubal" rather than "cloning"), so they are
         # appended to the step already opened by tool_start rather than becoming a step of their own.
         if self._turn_id and text:
-            progress.annotate(self._turn_id, _tidier(text))
+            progress.annotate(self._turn_id, _tidier(text, self._last_tool_name))
 
     def tool_result(self, name: str, arguments: str, ok: bool, summary: str) -> None:
         _log.info("%s<- tool: %s %s: %s", self._prefix, name, "ok" if ok else "FAILED", summary)
