@@ -965,30 +965,33 @@ function App() {
         </div>
         <div className="signin intro">
           <div className="intro-content">
-            <h1>LearnCode</h1>
-            <p className="intro-tagline">{landingCopy.tagline}</p>
-            <p>{landingCopy.howItWorks}</p>
-            <ul className="intro-steps">
-              {landingCopy.steps.map((step, i) => (
-                <li key={step.title}>
-                  <span className="intro-icon" aria-hidden="true">{INTRO_ICONS[i]}</span>
-                  <span>
-                    <strong>{step.title}.</strong> {step.text}
-                  </span>
-                </li>
-              ))}
-            </ul>
-            <a className="btn btn-primary" href={GITHUB_LOGIN_URL}>{landingCopy.signIn}</a>
-            <button
-              type="button"
-              className="btn btn-soft"
-              onClick={() => {
-                navigate({ screen: "examples" });
-                setRoute({ screen: "examples" });
-              }}
-            >
-              {landingCopy.seeExamples}
-            </button>
+            <div className="intro-pitch">
+              <h1>LearnCode</h1>
+              <p className="intro-tagline">{landingCopy.tagline}</p>
+              <a className="btn btn-primary" href={GITHUB_LOGIN_URL}>{landingCopy.signIn}</a>
+              <button
+                type="button"
+                className="btn btn-soft"
+                onClick={() => {
+                  navigate({ screen: "examples" });
+                  setRoute({ screen: "examples" });
+                }}
+              >
+                {landingCopy.seeExamples}
+              </button>
+            </div>
+            <div className="intro-how">
+              <p className="intro-how-label">{landingCopy.howItWorks}</p>
+              <ul className="intro-steps intro-steps-cards">
+                {landingCopy.steps.map((step, i) => (
+                  <li key={step.title}>
+                    <span className="intro-icon" aria-hidden="true">{INTRO_ICONS[i]}</span>
+                    <strong>{step.title}.</strong>
+                    <span>{step.text}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
           </div>
         </div>
       </div>
