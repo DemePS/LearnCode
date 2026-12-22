@@ -597,6 +597,10 @@ main {
 .signin.intro {
   position: relative;
   z-index: 1;
+  /* max-width: none overrides the plain .signin rule above (max-width: 420px, for the simple
+     sign-in screen) -- this element carries both classes, and without this override that 420px
+     cap silently won, leaving the whole hero far narrower than the width: 100% below asked for. */
+  max-width: none;
   width: 100%;
   min-height: 100vh;
   margin: -24px;
