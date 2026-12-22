@@ -982,6 +982,25 @@ function App() {
                 {landingCopy.seeExamples}
               </button>
             </div>
+            <div className="intro-agent" aria-hidden="true">
+              <svg viewBox="0 0 120 128">
+                <path d="M60 10v16" stroke="#4caf82" strokeWidth="3" strokeLinecap="round" />
+                <circle cx="60" cy="8" r="6" fill="#4caf82" />
+                {/* Two little stub arms peeking out from behind the body, drawn first so the body
+                    overlaps their inner edge -- reads as arms resting at its sides, not floating. */}
+                <rect x="10" y="62" width="16" height="34" rx="8" fill="#245f46" />
+                <rect x="94" y="62" width="16" height="34" rx="8" fill="#245f46" />
+                <rect x="20" y="26" width="80" height="84" rx="32" fill="#2e7d5b" />
+                <circle cx="42" cy="64" r="11" fill="#f2ede0" />
+                <circle cx="78" cy="64" r="11" fill="#f2ede0" />
+                <circle cx="44" cy="65" r="4.6" fill="#17271f" />
+                <circle cx="80" cy="65" r="4.6" fill="#17271f" />
+                <path d="M46 86q14 12 28 0" stroke="#f2ede0" strokeWidth="4" fill="none"
+                    strokeLinecap="round" />
+                <rect x="36" y="104" width="18" height="12" rx="6" fill="#245f46" />
+                <rect x="66" y="104" width="18" height="12" rx="6" fill="#245f46" />
+              </svg>
+            </div>
             <div className="intro-how">
               <p className="intro-how-label">{landingCopy.howItWorks}</p>
               <ul className="intro-steps intro-steps-cards">

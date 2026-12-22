@@ -633,6 +633,22 @@ main {
   text-align: center;
 }
 
+/* A small mascot, not another line of copy or a screenshot: a friendly filled-in character (round
+   body, stub arms and feet, a face) sitting between the pitch and "how it works" -- the one beat of
+   personality in a hero that's otherwise all text and cards, standing in for "a real agent builds
+   this for you". Plain inline SVG with its own fill colors (not currentColor, unlike the four step
+   icons above), since a character reads better in flat color than as an outline. */
+.intro-agent {
+  display: flex;
+  justify-content: center;
+}
+
+.intro-agent svg {
+  width: 104px;
+  height: 112px;
+  filter: drop-shadow(0 0 28px rgba(76, 175, 130, 0.3));
+}
+
 .intro-how {
   width: 100%;
 }
