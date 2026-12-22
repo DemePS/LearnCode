@@ -145,6 +145,20 @@ def _chat_problem(actions: list[str]) -> list[str]:
 
 _MERMAID_FENCE_RE = re.compile(r"```mermaid\n(.*?)```", re.DOTALL)
 
+# Immediately before a ";" this is mermaid's own escape for a literal quote in a label (see the
+# backslash-escaped-quote check below, which tells the model to use it) -- its trailing ";" is entity
+# punctuation, not the semicolon the check above is looking for, and must not be flagged by it. A
+# numeric entity like "&#59;" is excluded on purpose: it still decodes to an actual ";" character, so
+# it breaks the parser exactly like a raw one (see test_a_semicolon_escaped_as_an_html_entity...).
+_QUOT_ENTITY_RE = re.compile(r"[#&]quot$", re.IGNORECASE)
+
+# A flowchart edge -- an arrow, optionally with a |"label"| -- with nothing after it on its own line:
+# real failure seen in production, where the model wrapped a long labelled edge onto a second line
+# (`A -->|"label"|\n  B["..."]`), splitting what mermaid requires as a single unbroken statement. The
+# arrow and its destination node parse as two unrelated statements instead -- a dangling edge with no
+# target, then B re-declared as a lone node -- and mermaid rejects the dangling one outright.
+_DANGLING_EDGE_RE = re.compile(r"(?:<?--+[-.]*[>ox]|<?==+>)(?:\|[^|\n]*\|)?[ \t]*$", re.MULTILINE)
+
 
 def _mermaid_problems(content: str) -> list[str]:
     """Syntax mistakes inside ```mermaid fenced blocks that are known, from real failures, to break
@@ -161,7 +175,7 @@ def _mermaid_problems(content: str) -> list[str]:
         for i, ch in enumerate(source):
             if ch == '"':
                 in_quotes = not in_quotes
-            elif ch == ";" and in_quotes:
+            elif ch == ";" and in_quotes and not _QUOT_ENTITY_RE.search(source[:i]):
                 out.append(f'  A mermaid diagram has a literal ";" inside a quoted label, on line '
                            f"{line} of the diagram -- mermaid treats \";\" as a statement separator "
                            f"even mid-text, which breaks the parser. Remove it (a period or dash "
@@ -192,6 +206,13 @@ def _mermaid_problems(content: str) -> list[str]:
             if ch == '"':
                 in_quotes = not in_quotes
             i += 1
+        for m in _DANGLING_EDGE_RE.finditer(source):
+            line_no = source.count("\n", 0, m.start()) + 1
+            out.append(f"  A mermaid diagram has an edge (an arrow, optionally with a |\"label\"|) with "
+                       f"nothing after it on line {line_no} of the diagram -- mermaid requires the "
+                       f"destination node right after it, on the same line; splitting them onto two "
+                       f"lines parses as a dangling edge with no target, which mermaid rejects. Put "
+                       f"the destination node right after the arrow, on the one line.")
     return out
 
 

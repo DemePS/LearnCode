@@ -210,6 +210,41 @@ def test_a_backslash_escaped_quote_inside_a_mermaid_label_is_reported():
     assert any("backslash-escaped quote" in p for p in problems)
 
 
+def test_quot_entity_is_not_mistaken_for_a_literal_semicolon():
+    # Real false positive: #quot; is mermaid's own escape for a literal quote (what the
+    # backslash-escaped-quote check above tells the model to use instead), and its trailing ";" is
+    # entity punctuation, not the kind of semicolon the check above exists to catch.
+    roadmap = roadmap_page()
+    roadmap["blocks"][0] = _markdown_with(
+        'flowchart TD\n  A["say #quot;hi#quot; to the server"] --> B["next"]\n')
+    problems = ps.validate_roadmap_page(roadmap)
+    assert not any("literal \";\"" in p for p in problems)
+
+
+def test_a_dangling_labelled_edge_split_across_two_lines_is_reported():
+    # Real failure seen in production: the model wrapped a long labelled edge onto a second line,
+    # which mermaid parses as a dangling edge with no destination, not one continuous statement.
+    roadmap = roadmap_page()
+    roadmap["blocks"][0] = _markdown_with(
+        'flowchart LR\n  A["builder"] -->|"a label"|\n  B["runtime"]\n')
+    problems = ps.validate_roadmap_page(roadmap)
+    assert any("nothing after it" in p for p in problems)
+
+
+def test_a_dangling_unlabelled_edge_split_across_two_lines_is_reported():
+    roadmap = roadmap_page()
+    roadmap["blocks"][0] = _markdown_with('flowchart LR\n  A["builder"] -->\n  B["runtime"]\n')
+    problems = ps.validate_roadmap_page(roadmap)
+    assert any("nothing after it" in p for p in problems)
+
+
+def test_a_complete_labelled_edge_on_one_line_is_not_flagged_as_dangling():
+    roadmap = roadmap_page()
+    roadmap["blocks"][0] = _markdown_with(
+        'flowchart LR\n  A["builder"] -->|"a label"| B["runtime"]\n')
+    assert ps.validate_roadmap_page(roadmap) == []
+
+
 def test_a_mermaid_problem_in_an_exercise_is_reported_with_its_index():
     exercise = exercise_page()
     exercise["blocks"][0] = _markdown_with('flowchart TD\n  A["bad; label"] --> B["ok"]\n')
