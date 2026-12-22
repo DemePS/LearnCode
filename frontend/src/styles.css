@@ -509,29 +509,17 @@ main {
 /* The pre-sign-in hero: a couple of soft, slowly-drifting colour fields rather than the flat single
  * background every other screen uses. Both pre-login screens (the intro, then the GitHub sign-in
  * button) share it, not just the first -- a visitor sees them back to back in one flow, so only
- * dressing up the first one made the very next click look like a different, unfinished site. */
+ * dressing up the first one made the very next click look like a different, unfinished site.
+ * Deep forest-charcoal, not a stock photo: the rest of the app's own identity ("Confident Journal" --
+ * warm paper tones, one forest-green accent, see :root above) never showed up here before, so the
+ * first thing a visitor saw had nothing to do with the product itself. */
 .shell-intro {
   position: relative;
   overflow: hidden;
   background:
-    linear-gradient(rgba(6, 8, 12, 0.82), rgba(6, 8, 12, 0.93)),
-    url("/intro-hero.webp") center / cover no-repeat,
-    var(--bg);
-}
-
-/* CC0 (no attribution required), credited anyway -- it is someone else's photo, not ours. */
-.intro-credit {
-  position: absolute;
-  z-index: 1;
-  right: 10px;
-  bottom: 6px;
-  font-size: 0.68rem;
-  color: rgba(255, 255, 255, 0.35);
-  text-decoration: none;
-}
-
-.intro-credit:hover {
-  color: rgba(255, 255, 255, 0.6);
+    radial-gradient(ellipse 120% 80% at 15% -10%, rgba(46, 125, 91, 0.35), transparent 60%),
+    radial-gradient(ellipse 100% 70% at 100% 110%, rgba(217, 201, 168, 0.12), transparent 55%),
+    linear-gradient(160deg, #0a0f0c 0%, #0d1512 55%, #0a110d 100%);
 }
 
 /* Fixed light-on-dark, same reasoning as .intro-credit and .signin.intro's own hardcoded colors:
@@ -565,7 +553,7 @@ main {
 }
 
 .intro-lang-btn.active {
-  background: rgba(91, 140, 255, 0.3);
+  background: rgba(46, 125, 91, 0.35);
   color: #fff;
 }
 
@@ -578,20 +566,22 @@ main {
   max-height: 620px;
   border-radius: 50%;
   filter: blur(90px);
-  opacity: 0.35;
+  opacity: 0.3;
   animation: intro-orb-drift 16s ease-in-out infinite;
 }
 
+/* Forest green and warm paper cream -- the two tones the rest of the app's identity is built on
+   (see :root above), not the generic blue/purple an unbranded hero would reach for. */
 .intro-orb-a {
   top: -10%;
   left: -8%;
-  background: radial-gradient(circle, var(--accent), transparent 70%);
+  background: radial-gradient(circle, #2e7d5b, transparent 70%);
 }
 
 .intro-orb-b {
   bottom: -14%;
   right: -10%;
-  background: radial-gradient(circle, #a855f7, transparent 70%);
+  background: radial-gradient(circle, #d9c9a8, transparent 70%);
   animation-delay: -8s;
 }
 
@@ -617,7 +607,7 @@ main {
 
 .signin.intro h1 {
   font-size: 2.1rem;
-  background: linear-gradient(90deg, #f2f3f5, #5b8cff);
+  background: linear-gradient(90deg, #f2ede0, #4caf82);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -710,7 +700,7 @@ main {
 }
 
 .intro-examples-tab.active {
-  background: linear-gradient(90deg, var(--accent), #a855f7);
+  background: #2e7d5b;
   border-color: transparent;
   color: white;
 }
@@ -817,12 +807,12 @@ main {
   width: 40px;
   height: 40px;
   border-radius: 12px;
-  background: rgba(91, 140, 255, 0.15);
-  /* Fixed, not var(--accent): this hero sits on the same dark photo background regardless of the
+  background: rgba(76, 175, 130, 0.15);
+  /* Fixed, not var(--accent): this hero sits on the same dark hero background regardless of the
      app's own theme (see .signin.intro above), but --accent now follows that theme too -- in light
-     mode it resolved to the forest-green accent, nearly invisible on this box's blue-tinted dark
-     fill. #5b8cff is the same fixed blue the box's own background and .btn-primary's gradient use. */
-  color: #5b8cff;
+     mode it resolves to a darker forest green, too close to this box's own dark-green-tinted fill.
+     #4caf82 is a lighter mint reading clearly against it either way. */
+  color: #4caf82;
   animation: intro-icon-pulse 3s ease-in-out infinite;
 }
 
@@ -836,16 +826,25 @@ main {
 }
 
 /* :not(.btn-link) -- a plain text link below the hero's main action is not one of this hero's two
-   big gradient actions; without this exclusion it was swept into the same full-width block
-   styling, and its own zeroed margin (see .btn-link) then collapsed it flush against the button
-   above with no visible gap at all. */
+   big full-width actions; without this exclusion it was swept into the same block styling, and its
+   own zeroed margin (see .btn-link) then collapsed it flush against the button above with no
+   visible gap at all. This shared layout rule deliberately stops at layout: .btn-soft's own fill,
+   border and hover colour (below) must win over anything coloured here, or the secondary action
+   reads as identical in weight to the primary one above it -- which is exactly what this sizing
+   rule used to also carry the colour for, before .btn-soft existed as a visually distinct button. */
 .signin.intro .btn:not(.btn-link) {
   display: block;
   width: 100%;
-  background: linear-gradient(90deg, #5b8cff, #a855f7);
-  color: #fff;
   font-weight: 600;
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+
+/* Solid forest green, not a blue/purple gradient -- the product's own accent carrying real weight,
+   rather than the generic two-tone gradient every unbranded "AI" landing page reaches for. Scoped to
+   :not(.btn-soft) so the secondary action (styled by .btn-soft below) keeps its own, lighter look. */
+.signin.intro .btn:not(.btn-link):not(.btn-soft) {
+  background: #2e7d5b;
+  color: #fff;
 }
 
 .signin.intro .btn-link {
@@ -853,23 +852,29 @@ main {
   color: #c7cad1;
 }
 
-.signin.intro .btn:not(.btn-link):hover {
+.signin.intro .btn:not(.btn-link):not(.btn-soft):hover {
+  background: #37966c;
   transform: translateY(-1px);
-  box-shadow: 0 8px 24px rgba(91, 140, 255, 0.35);
+  box-shadow: 0 8px 24px rgba(46, 125, 91, 0.35);
 }
 
-/* The examples CTA: a real secondary button (full-width, like "Sign in with GitHub"), just softer --
-   a light accent-tinted fill instead of the solid gradient, so it reads as a clear second action
-   rather than competing with the primary one. */
+.signin.intro .btn-soft:hover {
+  transform: translateY(-1px);
+}
+
+/* The examples CTA: a real secondary button (full-width, like "Sign in with GitHub"), but outlined
+   rather than filled, so it visibly carries less weight than the solid primary button above it
+   instead of reading as an equally-important second action in the same style. */
 .btn-soft {
-  background: rgba(91, 140, 255, 0.14);
-  color: var(--text);
+  background: transparent;
+  color: #f2ede0;
   font-weight: 600;
-  border: 1px solid rgba(91, 140, 255, 0.35);
+  border: 1px solid rgba(242, 237, 224, 0.3);
 }
 
 .btn-soft:hover {
-  background: rgba(91, 140, 255, 0.22);
+  background: rgba(242, 237, 224, 0.08);
+  border-color: rgba(242, 237, 224, 0.5);
 }
 
 @keyframes intro-card-in {

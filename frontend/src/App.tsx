@@ -950,10 +950,6 @@ function App() {
       <div className="shell shell-centered shell-intro">
         <div className="intro-orb intro-orb-a" aria-hidden="true" />
         <div className="intro-orb intro-orb-b" aria-hidden="true" />
-        <a className="intro-credit" href="https://www.flickr.com/photos/151415985@N06/36819065315"
-           target="_blank" rel="noreferrer">
-          Photo by Wallboat (CC0)
-        </a>
         <div className="intro-lang-switch" role="group" aria-label="Language">
           {LANDING_LANGS.map(({ code, label }) => (
             <button
