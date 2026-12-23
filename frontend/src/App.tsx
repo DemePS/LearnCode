@@ -175,6 +175,9 @@ function App() {
   // first shown -- null means "not fetched yet", [] means "fetched, server has none ready".
   const [exampleTemplates, setExampleTemplates] = useState<TemplateSummary[] | null>(null);
   const [exampleTemplateIndex, setExampleTemplateIndex] = useState(0);
+  // False = the picker screen (every template, grouped by category, nothing else) -- its own page,
+  // not the roadmap shown alongside it. Set true only once a visitor actually clicks one.
+  const [exampleTemplatePicked, setExampleTemplatePicked] = useState(false);
   const [exampleRoadmapPage, setExampleRoadmapPage] = useState<Page | null>(null);
   // Full exercise pages read so far for the selected template, keyed by open_action -- the first
   // TEMPLATE_FREE_EXERCISES are prefetched alongside the roadmap (for the hover preview and an
@@ -307,6 +310,7 @@ function App() {
   // The selected template's roadmap, plus its first TEMPLATE_FREE_EXERCISES exercises in full (for
   // the hover preview, and so opening one of them is instant) -- refetched whenever the tab changes.
   useEffect(() => {
+    if (!exampleTemplatePicked) return;
     if (!exampleTemplates || exampleTemplates.length === 0) return;
     const slug = exampleTemplates[exampleTemplateIndex]?.slug;
     if (!slug) return;
@@ -345,7 +349,7 @@ function App() {
     return () => {
       cancelled = true;
     };
-  }, [exampleTemplates, exampleTemplateIndex]);
+  }, [exampleTemplates, exampleTemplateIndex, exampleTemplatePicked]);
 
   /** Open one of the examples screen's own roadmap items: a free one opens straight from
    * exampleExercises (prefetched), a locked one shows the sign-in gate instead of a page. */
@@ -844,16 +848,17 @@ function App() {
           <main>
             <h1>Try one for real, before you sign in</h1>
             <div className="intro-examples">
-              {/* Once an exercise is actually open, the picker above it (label + every other
-                  project's tab) is just clutter above the thing the visitor came to read -- same
-                  reasoning as hiding the roadmap's own "continue" row below. */}
-              {!openExercise && (
+              {/* The picker (every template, grouped by category) and a picked template's own
+                  roadmap/exercise are two different things a visitor is looking at, so they get
+                  two different screens -- not a list with content for one of its own rows glued
+                  on below it. */}
+              {!exampleTemplatePicked && (
                 <div className="intro-examples-label">
                   Real roadmaps, open -- the first {TEMPLATE_FREE_EXERCISES} exercises of each
                   included.
                 </div>
               )}
-              {!openExercise && categories.length > 0 && (
+              {!exampleTemplatePicked && categories.length > 0 && (
                 <div className="intro-examples-categories">
                   {categories.map((group) => (
                     <div key={group.category} className="intro-examples-category">
@@ -865,11 +870,14 @@ function App() {
                             <button
                               key={t.slug}
                               type="button"
-                              className={`intro-examples-tab${i === exampleTemplateIndex ? " active" : ""}`}
+                              className={`intro-examples-tab${
+                                exampleTemplatePicked && i === exampleTemplateIndex ? " active" : ""
+                              }`}
                               onClick={() => {
                                 setExampleTemplateIndex(i);
                                 setExampleOpenAction(null);
                                 setExampleLocked(false);
+                                setExampleTemplatePicked(true);
                               }}
                             >
                               {t.title ?? t.objective}
@@ -881,8 +889,21 @@ function App() {
                   ))}
                 </div>
               )}
+              {exampleTemplatePicked && (
+                <button
+                  type="button"
+                  className="btn btn-link intro-examples-back"
+                  onClick={() => {
+                    setExampleTemplatePicked(false);
+                    setExampleOpenAction(null);
+                    setExampleLocked(false);
+                  }}
+                >
+                  ← Back to examples
+                </button>
+              )}
               {exampleError && <p className="error">{exampleError}</p>}
-              {exampleLoading && !exampleRoadmapPage ? (
+              {!exampleTemplatePicked ? null : exampleLoading && !exampleRoadmapPage ? (
                 <p className="roadmap-hint">Loading…</p>
               ) : exampleLocked ? (
                 <div className="intro-examples-locked">
@@ -956,7 +977,7 @@ function App() {
                 </>
               ) : null}
             </div>
-            {!exampleLocked && !openExercise && current && (
+            {exampleTemplatePicked && !exampleLocked && !openExercise && current && (
               <div className="intro-cta-row">
                 <button
                   type="button"
