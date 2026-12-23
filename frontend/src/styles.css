@@ -633,29 +633,30 @@ main {
   text-align: center;
 }
 
-/* A small mascot actively doing the job, not just standing there: a friendly character typing on a
-   laptop whose screen shows lines of code and a blinking cursor -- a smiling blob alone (an earlier
-   attempt) read as decoration, not as "an agent is building this for you". Plain inline SVG with its
-   own fill colors (not currentColor, unlike the four step icons above), since a character reads
-   better in flat color than as an outline. */
+/* Three blocks stacking into one structure: the one idea this mark carries is "you build something
+   real", not a composite of several ideas at once -- a coding-robot mascot and a brain-with-spiral
+   halo were both tried first and dropped for trying to say too much at once to read as anything.
+   Plain inline SVG with its own flat fill colors (not currentColor, unlike the four step icons). */
 .intro-agent {
   display: flex;
   justify-content: center;
 }
 
 .intro-agent svg {
-  width: 120px;
-  height: 118px;
+  width: 96px;
+  height: 96px;
   filter: drop-shadow(0 0 28px rgba(76, 175, 130, 0.3));
 }
 
-.intro-agent-cursor {
-  animation: intro-agent-blink 1s step-end infinite;
+.intro-agent-top {
+  transform-origin: 50px 50px;
+  animation: intro-agent-settle 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  animation-delay: 0.3s;
 }
 
-@keyframes intro-agent-blink {
-  0%, 49% { opacity: 1; }
-  50%, 100% { opacity: 0; }
+@keyframes intro-agent-settle {
+  from { transform: translateY(-16px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
 }
 
 .intro-how {
@@ -996,7 +997,7 @@ main {
   .signin.intro,
   .intro-steps li,
   .intro-icon,
-  .intro-agent-cursor {
+  .intro-agent-top {
     animation: none;
     opacity: 1;
   }

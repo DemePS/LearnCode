@@ -983,31 +983,15 @@ function App() {
               </button>
             </div>
             <div className="intro-agent" aria-hidden="true">
-              <svg viewBox="0 0 140 136">
-                <path d="M70 8v14" stroke="#4caf82" strokeWidth="3" strokeLinecap="round" />
-                <circle cx="70" cy="6" r="5.5" fill="#4caf82" />
-                {/* The robot: a head/shoulders shape only -- the laptop below is the point, not a
-                    full body, so there's nothing competing with "it's the one typing". */}
-                <rect x="38" y="22" width="64" height="48" rx="22" fill="#2e7d5b" />
-                <circle cx="56" cy="46" r="8.5" fill="#f2ede0" />
-                <circle cx="84" cy="46" r="8.5" fill="#f2ede0" />
-                <circle cx="57.5" cy="47" r="3.6" fill="#17271f" />
-                <circle cx="85.5" cy="47" r="3.6" fill="#17271f" />
-                {/* Arms reaching down to the keyboard, drawn behind the laptop so they read as
-                    resting on it, hands implied rather than drawn. */}
-                <path d="M46 66q-14 10-14 28" stroke="#245f46" strokeWidth="9" fill="none"
-                    strokeLinecap="round" />
-                <path d="M94 66q14 10 14 28" stroke="#245f46" strokeWidth="9" fill="none"
-                    strokeLinecap="round" />
-                {/* The laptop: an open screen with a few lines of "code" it's actively writing, a
-                    blinking cursor at the end of the last line, and a flat keyboard base. This is
-                    the one detail that actually says "agent", not just "friendly character". */}
-                <rect x="40" y="76" width="60" height="38" rx="4" fill="#17271f" />
-                <rect x="46" y="83" width="30" height="4" rx="2" fill="#4caf82" opacity="0.8" />
-                <rect x="46" y="92" width="40" height="4" rx="2" fill="#4caf82" opacity="0.55" />
-                <rect x="46" y="101" width="22" height="4" rx="2" fill="#4caf82" opacity="0.8" />
-                <rect className="intro-agent-cursor" x="70" y="101" width="5" height="4" fill="#f2ede0" />
-                <path d="M32 114h76l6 14H26z" fill="#245f46" />
+              <svg viewBox="0 0 100 100">
+                {/* Three blocks stacking into one structure -- "you build something real," the one
+                    idea this mark carries, instead of the composite brain/spiral/icons tried before
+                    (which tried to say four things at once and ended up saying none clearly). The
+                    top block settles into place on load (see .intro-agent-top), the only motion. */}
+                <rect x="14" y="54" width="34" height="34" rx="7" fill="#245f46" />
+                <rect x="52" y="54" width="34" height="34" rx="7" fill="#2e7d5b" />
+                <rect className="intro-agent-top" x="33" y="14" width="34" height="34" rx="7"
+                    fill="#4caf82" />
               </svg>
             </div>
             <div className="intro-how">
