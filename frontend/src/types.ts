@@ -204,13 +204,14 @@ export interface ExerciseSummary {
   open_action: string;
 }
 
-/** One of the two reference roadmaps shown before sign-in (see backend/app/templates.py) -- enough to
+/** One of the reference roadmaps shown before sign-in (see backend/app/templates.py) -- enough to
  * render the tab that picks it, not its content (a separate call fetches the roadmap itself). */
 export interface TemplateSummary {
   slug: string;
   objective: string;
   title: string | null;
   level: string;
+  category: string;
 }
 
 export interface TemplateListResponse {

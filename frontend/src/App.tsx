@@ -54,7 +54,7 @@ function goToSignIn() {
   window.location.href = GITHUB_LOGIN_URL;
 }
 
-/** The three steps' icons on the pre-sign-in intro screen (plain inline SVG -- no image asset or
+/** The four steps' icons on the pre-sign-in intro screen (plain inline SVG -- no image asset or
  * icon library, since nothing here is a screenshot of the real product), language-independent and so
  * kept apart from their title/text, which come from i18n/landing.ts and are zipped with these by
  * position (see INTRO_STEPS's render below). Module scope because the content is static; recreating
@@ -73,6 +73,11 @@ const INTRO_ICONS: JSX.Element[] = [
       strokeLinecap="round" strokeLinejoin="round">
     <path d="m8 9-4 3 4 3m8-6 4 3-4 3" />
     <path d="m10.5 16 1.5 1.5L15 14" />
+  </svg>,
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
+      strokeLinecap="round" strokeLinejoin="round">
+    <circle cx="12" cy="12" r="9" />
+    <path d="M3 12h18M12 3c2.5 2.6 4 6 4 9s-1.5 6.4-4 9c-2.5-2.6-4-6-4-9s1.5-6.4 4-9Z" />
   </svg>,
 ];
 
@@ -166,7 +171,7 @@ function App() {
   // app) are decided from it, so nothing else may render before it resolves.
   const [me, setMe] = useState<Me | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
-  // The two reference templates (see backend/app/templates.py), fetched once the examples screen is
+  // The reference templates (see backend/app/templates.py), fetched once the examples screen is
   // first shown -- null means "not fetched yet", [] means "fetched, server has none ready".
   const [exampleTemplates, setExampleTemplates] = useState<TemplateSummary[] | null>(null);
   const [exampleTemplateIndex, setExampleTemplateIndex] = useState(0);
@@ -803,6 +808,17 @@ function App() {
     if (showExamples) {
       const templates = exampleTemplates ?? [];
       const current = templates[exampleTemplateIndex];
+      // Grouped by category, in each category's first-appearance order, so a visitor browsing by
+      // what they want to learn (agentic AI, full-stack, ...) doesn't have to read every tab title.
+      const categories: { category: string; templates: TemplateSummary[] }[] = [];
+      for (const t of templates) {
+        let group = categories.find((c) => c.category === t.category);
+        if (!group) {
+          group = { category: t.category, templates: [] };
+          categories.push(group);
+        }
+        group.templates.push(t);
+      }
       const roadmapBlock = exampleRoadmapPage?.blocks.find((b) => b.type === "roadmap") as
         | RoadmapBlock
         | undefined;
@@ -829,24 +845,34 @@ function App() {
             <h1>Try one for real, before you sign in</h1>
             <div className="intro-examples">
               <div className="intro-examples-label">
-                Two real roadmaps, open -- the first {TEMPLATE_FREE_EXERCISES} exercises of each
+                Real roadmaps, open -- the first {TEMPLATE_FREE_EXERCISES} exercises of each
                 included.
               </div>
-              {templates.length > 0 && (
-                <div className="intro-examples-tabs">
-                  {templates.map((t, i) => (
-                    <button
-                      key={t.slug}
-                      type="button"
-                      className={`intro-examples-tab${i === exampleTemplateIndex ? " active" : ""}`}
-                      onClick={() => {
-                        setExampleTemplateIndex(i);
-                        setExampleOpenAction(null);
-                        setExampleLocked(false);
-                      }}
-                    >
-                      {t.title ?? t.objective}
-                    </button>
+              {categories.length > 0 && (
+                <div className="intro-examples-categories">
+                  {categories.map((group) => (
+                    <div key={group.category} className="intro-examples-category">
+                      <div className="intro-examples-category-label">{group.category}</div>
+                      <div className="intro-examples-tabs">
+                        {group.templates.map((t) => {
+                          const i = templates.indexOf(t);
+                          return (
+                            <button
+                              key={t.slug}
+                              type="button"
+                              className={`intro-examples-tab${i === exampleTemplateIndex ? " active" : ""}`}
+                              onClick={() => {
+                                setExampleTemplateIndex(i);
+                                setExampleOpenAction(null);
+                                setExampleLocked(false);
+                              }}
+                            >
+                              {t.title ?? t.objective}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
                   ))}
                 </div>
               )}
@@ -947,51 +973,66 @@ function App() {
     }
     const landingCopy = LANDING_COPY[landingLang];
     return (
-      <div className="shell shell-centered shell-intro">
-        <div className="intro-orb intro-orb-a" aria-hidden="true" />
-        <div className="intro-orb intro-orb-b" aria-hidden="true" />
-        <a className="intro-credit" href="https://www.flickr.com/photos/151415985@N06/36819065315"
-           target="_blank" rel="noreferrer">
-          Photo by Wallboat (CC0)
-        </a>
-        <div className="intro-lang-switch" role="group" aria-label="Language">
-          {LANDING_LANGS.map(({ code, label }) => (
-            <button
-              key={code}
-              type="button"
-              className={`intro-lang-btn${code === landingLang ? " active" : ""}`}
-              onClick={() => setLandingLang(code)}
-              aria-pressed={code === landingLang}
-            >
-              {label}
-            </button>
-          ))}
+      <div className="shell shell-intro">
+        <nav className="intro-nav">
+          <div className="intro-logo">
+            <svg viewBox="0 0 32 32" aria-hidden="true">
+              <rect width="32" height="32" rx="9" fill="#2e7d5b" />
+              <path d="M11 11 L6 16 L11 21 M21 11 L26 16 L21 21" stroke="#f2ede0"
+                  strokeWidth="2.6" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            <span>LearnCode</span>
+          </div>
+          <select
+            className="intro-lang-select"
+            aria-label="Language"
+            value={landingLang}
+            onChange={(e) => setLandingLang(e.target.value as LandingLang)}
+          >
+            {LANDING_LANGS.map(({ code, label }) => (
+              <option key={code} value={code}>{label}</option>
+            ))}
+          </select>
+        </nav>
+
+        <div className="intro-hero">
+          <div className="intro-hero-text">
+            <h1>{landingCopy.tagline}</h1>
+            <p>{landingCopy.subhead}</p>
+            <div className="intro-hero-cta">
+              <a className="btn btn-primary" href={GITHUB_LOGIN_URL}>{landingCopy.signIn}</a>
+              <button
+                type="button"
+                className="btn btn-soft"
+                onClick={() => {
+                  navigate({ screen: "examples" });
+                  setRoute({ screen: "examples" });
+                }}
+              >
+                {landingCopy.seeExamples}
+              </button>
+            </div>
+          </div>
+          <div className="intro-hero-visual">
+            <img src="/hero-gateway.png"
+                alt="A real LearnCode project: an architecture diagram, real generated code, and the Ask AI button" />
+            <ul className="intro-hero-notes">
+              {landingCopy.heroNotes.map((note) => <li key={note}>{note}</li>)}
+            </ul>
+          </div>
         </div>
-        <div className="signin intro">
-          <h1>LearnCode</h1>
-          <p className="intro-tagline">{landingCopy.tagline}</p>
-          <p>{landingCopy.howItWorks}</p>
-          <ul className="intro-steps">
+
+        <div className="intro-how">
+          <p className="intro-how-label">{landingCopy.howItWorks}</p>
+          <ul className="intro-steps intro-steps-cards">
             {landingCopy.steps.map((step, i) => (
               <li key={step.title}>
                 <span className="intro-icon" aria-hidden="true">{INTRO_ICONS[i]}</span>
-                <span>
-                  <strong>{step.title}.</strong> {step.text}
-                </span>
+                <strong>{step.title}.</strong>
+                <span>{step.text}</span>
               </li>
             ))}
           </ul>
-          <a className="btn btn-primary" href={GITHUB_LOGIN_URL}>{landingCopy.signIn}</a>
-          <button
-            type="button"
-            className="btn btn-soft"
-            onClick={() => {
-              navigate({ screen: "examples" });
-              setRoute({ screen: "examples" });
-            }}
-          >
-            {landingCopy.seeExamples}
-          </button>
         </div>
       </div>
     );

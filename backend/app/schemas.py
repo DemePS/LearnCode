@@ -119,13 +119,14 @@ class ExerciseListResponse(BaseModel):
 
 
 class TemplateSummary(BaseModel):
-    """One of the two reference roadmaps shown to a visitor before they sign in (see
+    """One of the reference roadmaps shown to a visitor before they sign in (see
     app/templates.py) -- enough to render the tab that picks it, not its content."""
 
     slug: str
     objective: str
     title: str | None = None
     level: str
+    category: str
 
 
 class TemplateListResponse(BaseModel):

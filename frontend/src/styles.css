@@ -483,171 +483,212 @@ main {
   color: var(--bad);
 }
 
-/* The sign-in screen, and the signed-in learner in the top bar. */
-.signin {
-  max-width: 420px;
-  text-align: center;
-}
-
-.signin h1 {
-  margin-bottom: 12px;
-}
-
-/* Fixed, not theme-dependent: this card always sits over the same dark photo (see .shell-intro
-   below), regardless of which theme the learner picked, so its own text stays a fixed light color
-   rather than following --text/--muted, which now flip with the theme. */
-.signin p {
-  color: #c7cad1;
-  margin-bottom: 20px;
-}
-
-.signin .btn {
-  display: inline-block;
-  text-decoration: none;
-}
-
-/* The pre-sign-in hero: a couple of soft, slowly-drifting colour fields rather than the flat single
- * background every other screen uses. Both pre-login screens (the intro, then the GitHub sign-in
- * button) share it, not just the first -- a visitor sees them back to back in one flow, so only
- * dressing up the first one made the very next click look like a different, unfinished site. */
+/* The pre-sign-in hero, in the style of a real marketing page (Finary, DevStash): a normal
+ * scrolling page, not one box centered in the viewport -- a nav, a left-aligned headline beside a
+ * real screenshot, then a row of cards below the fold, rather than everything fighting for space
+ * in a single fixed-height screen. Deep forest-charcoal background, not a stock photo: the rest of
+ * the app's own identity ("Confident Journal" -- warm paper tones, one forest-green accent, see
+ * :root above) never showed up here before, so the first thing a visitor saw had nothing to do
+ * with the product itself. */
 .shell-intro {
-  position: relative;
-  overflow: hidden;
+  min-height: 100vh;
   background:
-    linear-gradient(rgba(6, 8, 12, 0.82), rgba(6, 8, 12, 0.93)),
-    url("/intro-hero.webp") center / cover no-repeat,
-    var(--bg);
+    radial-gradient(ellipse 120% 60% at 15% -10%, rgba(46, 125, 91, 0.3), transparent 60%),
+    linear-gradient(160deg, #0a0f0c 0%, #0d1512 55%, #0a110d 100%);
 }
 
-/* CC0 (no attribution required), credited anyway -- it is someone else's photo, not ours. */
-.intro-credit {
-  position: absolute;
-  z-index: 1;
-  right: 10px;
-  bottom: 6px;
-  font-size: 0.68rem;
-  color: rgba(255, 255, 255, 0.35);
-  text-decoration: none;
-}
-
-.intro-credit:hover {
-  color: rgba(255, 255, 255, 0.6);
-}
-
-/* Fixed light-on-dark, same reasoning as .intro-credit and .signin.intro's own hardcoded colors:
-   this sits on the same dark photo background regardless of the app's own theme toggle (which this
-   screen doesn't even show a control for). */
-.intro-lang-switch {
-  position: absolute;
-  z-index: 2;
-  top: 16px;
-  right: 16px;
+.intro-nav {
   display: flex;
-  gap: 2px;
+  align-items: center;
+  justify-content: space-between;
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 20px 24px;
 }
 
-.intro-lang-btn {
-  border: none;
-  background: rgba(255, 255, 255, 0.08);
-  color: rgba(255, 255, 255, 0.55);
+.intro-logo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.intro-logo svg {
+  width: 30px;
+  height: 30px;
+}
+
+.intro-logo span {
+  color: #f2ede0;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.05rem;
+}
+
+/* One compact control, not four always-visible pill buttons -- a single "EN" dropdown reads as a
+   small utility in the nav, rather than a row of buttons competing for attention with the logo.
+   Fixed light-on-dark, same reasoning as the hero text below: this sits on the same dark hero
+   background regardless of the app's own theme toggle (which this screen doesn't even show a
+   control for). */
+.intro-lang-select {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23ffffff8c' stroke-width='1.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+      no-repeat right 10px center,
+    rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.75);
   font: inherit;
-  font-size: 0.72rem;
+  font-size: 0.78rem;
   font-weight: 600;
   letter-spacing: 0.02em;
-  padding: 5px 9px;
+  padding: 6px 26px 6px 12px;
   border-radius: 999px;
   cursor: pointer;
 }
 
-.intro-lang-btn:hover {
-  background: rgba(255, 255, 255, 0.14);
-  color: rgba(255, 255, 255, 0.85);
-}
-
-.intro-lang-btn.active {
-  background: rgba(91, 140, 255, 0.3);
+.intro-lang-select:hover {
+  background-color: rgba(255, 255, 255, 0.11);
   color: #fff;
 }
 
-.intro-orb {
-  position: absolute;
-  z-index: 0;
-  width: 46vw;
-  height: 46vw;
-  max-width: 620px;
-  max-height: 620px;
-  border-radius: 50%;
-  filter: blur(90px);
-  opacity: 0.35;
-  animation: intro-orb-drift 16s ease-in-out infinite;
+.intro-lang-select option {
+  background: #0d1512;
+  color: #fff;
 }
 
-.intro-orb-a {
-  top: -10%;
-  left: -8%;
-  background: radial-gradient(circle, var(--accent), transparent 70%);
+/* Two columns once there's room for both side by side: the pitch on the left, a real screenshot of
+   the product on the right -- proof, not decoration. Stacks to one column under 900px, screenshot
+   below the text. */
+.intro-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 56px;
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 48px 24px 96px;
 }
 
-.intro-orb-b {
-  bottom: -14%;
-  right: -10%;
-  background: radial-gradient(circle, #a855f7, transparent 70%);
-  animation-delay: -8s;
+@media (max-width: 900px) {
+  .intro-hero {
+    grid-template-columns: 1fr;
+    padding-top: 24px;
+  }
 }
 
-@keyframes intro-orb-drift {
-  0%, 100% { transform: translate(0, 0) scale(1); }
-  50% { transform: translate(4%, 3%) scale(1.08); }
+.intro-hero-text h1 {
+  font-size: clamp(2rem, 4vw, 2.8rem);
+  line-height: 1.15;
+  color: #f2ede0;
+  margin: 0 0 20px;
 }
 
-/* The intro is read top to bottom, unlike the centered sign-in pitch, and has more to fit. */
-.signin.intro {
-  position: relative;
-  z-index: 1;
-  max-width: 560px;
-  text-align: left;
-  padding: 36px 40px;
-  border-radius: 20px;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  backdrop-filter: blur(6px);
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
-  animation: intro-card-in 0.5s ease both;
-}
-
-.signin.intro h1 {
-  font-size: 2.1rem;
-  background: linear-gradient(90deg, #f2f3f5, #5b8cff);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  width: fit-content;
-  margin-left: auto;
-  margin-right: auto;
-}
-
-/* The intro card reads left-aligned (see the comment on .signin.intro above), but the title and the
- * sign-in button are the two things meant to draw the eye, so they're centered against that
- * left-aligned body rather than following it. The button itself is already full-width (see
- * .signin.intro .btn below); a <button> centers its own text by browser default, but this one is an
- * <a> (a full navigation, not a fetch -- it has to follow the OAuth redirect), which doesn't. */
-.signin.intro .btn-primary {
-  text-align: center;
-}
-
-.signin.intro p {
-  text-align: center;
-}
-
-.intro-tagline {
-  color: #f2f3f5;
-  font-weight: 600;
+.intro-hero-text p {
+  color: #c7cad1;
   font-size: 1.05rem;
-  margin-top: -4px;
+  line-height: 1.6;
+  margin: 0 0 28px;
+  max-width: 46ch;
+}
+
+.intro-hero-cta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.intro-hero-cta .btn {
+  width: auto;
+  text-decoration: none;
+}
+
+.intro-hero-cta .btn-primary {
+  background: #2e7d5b;
+  color: #fff;
+  font-weight: 600;
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+
+.intro-hero-cta .btn-primary:hover {
+  background: #37966c;
+  transform: translateY(-1px);
+}
+
+.intro-hero-cta .btn-soft {
+  background: transparent;
+  color: #f2ede0;
+  font-weight: 600;
+  border: 1px solid rgba(242, 237, 224, 0.3);
+}
+
+.intro-hero-cta .btn-soft:hover {
+  background: rgba(242, 237, 224, 0.08);
+  border-color: rgba(242, 237, 224, 0.5);
+}
+
+/* The one piece of visual proof in the hero: a real screenshot (the actual roadmap a learner sees),
+   framed like a browser card floating on the dark hero -- a slight rotation and shadow for depth,
+   rather than a flat inline image that looks pasted in. */
+.intro-hero-visual {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+}
+
+.intro-hero-visual img {
+  width: 100%;
+  max-width: 480px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 30px 70px rgba(0, 0, 0, 0.45);
+  transform: rotate(-1.5deg);
+}
+
+/* One short line per thing the screenshot shows -- the diagram, the code, Ask AI -- so a visitor
+   who only glances at the image still gets why each piece is there. */
+.intro-hero-notes {
+  width: 100%;
+  max-width: 480px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.intro-hero-notes li {
+  position: relative;
+  padding-left: 22px;
+  color: #c7cad1;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.intro-hero-notes li::before {
+  content: "✓";
+  position: absolute;
+  left: 0;
+  color: #4caf82;
+  font-weight: 700;
+}
+
+.intro-how {
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 0 24px 96px;
+}
+
+.intro-how-label {
+  color: #c7cad1;
+  font-size: 0.85rem;
+  margin: 0 0 16px;
+  text-align: left;
 }
 
 .intro-steps {
-  margin: 0 0 24px;
+  margin: 0;
   padding: 0;
   list-style: none;
   color: #c7cad1;
@@ -657,15 +698,37 @@ main {
   display: flex;
   align-items: flex-start;
   gap: 14px;
-  margin-bottom: 18px;
-  opacity: 0;
-  animation: intro-step-in 0.5s ease both;
 }
 
-.intro-steps li:nth-child(1) { animation-delay: 0.05s; }
-.intro-steps li:nth-child(2) { animation-delay: 0.15s; }
-.intro-steps li:nth-child(3) { animation-delay: 0.25s; }
-.intro-steps li:nth-child(4) { animation-delay: 0.35s; }
+/* A grid of cards, not a vertical list: each step is one short blurb, so laying them out two by two
+   fills the width that used to sit empty around a single narrow list, with more room per card than
+   four-across would leave the longest blurb (the first step). Stacks to one column under 680px,
+   where even two cards side by side would be narrower than their own padding. */
+.intro-steps-cards {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 20px;
+}
+
+@media (max-width: 680px) {
+  .intro-steps-cards {
+    grid-template-columns: 1fr;
+  }
+}
+
+.intro-steps-cards li {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 24px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.intro-steps-cards strong {
+  display: block;
+}
 
 .intro-examples {
   margin: 0 0 24px;
@@ -686,11 +749,26 @@ main {
   margin: 0 0 10px;
 }
 
+.intro-examples-categories {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.intro-examples-category-label {
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-bottom: 4px;
+}
+
 .intro-examples-tabs {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  margin-bottom: 12px;
 }
 
 .intro-examples-tab {
@@ -710,7 +788,7 @@ main {
 }
 
 .intro-examples-tab.active {
-  background: linear-gradient(90deg, var(--accent), #a855f7);
+  background: #2e7d5b;
   border-color: transparent;
   color: white;
 }
@@ -817,12 +895,12 @@ main {
   width: 40px;
   height: 40px;
   border-radius: 12px;
-  background: rgba(91, 140, 255, 0.15);
-  /* Fixed, not var(--accent): this hero sits on the same dark photo background regardless of the
-     app's own theme (see .signin.intro above), but --accent now follows that theme too -- in light
-     mode it resolved to the forest-green accent, nearly invisible on this box's blue-tinted dark
-     fill. #5b8cff is the same fixed blue the box's own background and .btn-primary's gradient use. */
-  color: #5b8cff;
+  background: rgba(76, 175, 130, 0.15);
+  /* Fixed, not var(--accent): this hero sits on the same dark hero background regardless of the
+     app's own theme (see .shell-intro above), but --accent now follows that theme too -- in light
+     mode it resolves to a darker forest green, too close to this box's own dark-green-tinted fill.
+     #4caf82 is a lighter mint reading clearly against it either way. */
+  color: #4caf82;
   animation: intro-icon-pulse 3s ease-in-out infinite;
 }
 
@@ -835,67 +913,15 @@ main {
   height: 20px;
 }
 
-/* :not(.btn-link) -- a plain text link below the hero's main action is not one of this hero's two
-   big gradient actions; without this exclusion it was swept into the same full-width block
-   styling, and its own zeroed margin (see .btn-link) then collapsed it flush against the button
-   above with no visible gap at all. */
-.signin.intro .btn:not(.btn-link) {
-  display: block;
-  width: 100%;
-  background: linear-gradient(90deg, #5b8cff, #a855f7);
-  color: #fff;
-  font-weight: 600;
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
-}
-
-.signin.intro .btn-link {
-  margin-top: 14px;
-  color: #c7cad1;
-}
-
-.signin.intro .btn:not(.btn-link):hover {
-  transform: translateY(-1px);
-  box-shadow: 0 8px 24px rgba(91, 140, 255, 0.35);
-}
-
-/* The examples CTA: a real secondary button (full-width, like "Sign in with GitHub"), just softer --
-   a light accent-tinted fill instead of the solid gradient, so it reads as a clear second action
-   rather than competing with the primary one. */
-.btn-soft {
-  background: rgba(91, 140, 255, 0.14);
-  color: var(--text);
-  font-weight: 600;
-  border: 1px solid rgba(91, 140, 255, 0.35);
-}
-
-.btn-soft:hover {
-  background: rgba(91, 140, 255, 0.22);
-}
-
-@keyframes intro-card-in {
-  from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: none; }
-}
-
-@keyframes intro-step-in {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: none; }
-}
-
 @keyframes intro-icon-pulse {
   0%, 100% { transform: scale(1); }
   50% { transform: scale(1.12); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .signin.intro,
-  .intro-steps li,
   .intro-icon {
     animation: none;
     opacity: 1;
-  }
-  .intro-orb {
-    animation: none;
   }
 }
 
@@ -1492,7 +1518,7 @@ main {
   font-weight: 600;
 }
 
-/* Glass-and-gradient, matching the landing page's language (see .signin.intro) rather than the flat
+/* Glass-and-gradient, matching the landing page's language (see .shell-intro) rather than the flat
    panel every plain surface uses. Collapsed, it's a small floating launcher pinned to the bottom-right
    corner so it never eats into the page's content; open, it grows upward into a fixed-size popover
    anchored to that same corner instead of a bar that spans (and shrinks) the whole viewport. */
