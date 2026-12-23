@@ -8,6 +8,7 @@ export type LandingLang = "en" | "fr" | "es" | "de";
 
 export interface LandingCopy {
   tagline: string;
+  subhead: string;
   howItWorks: string;
   steps: { title: string; text: string }[];
   signIn: string;
@@ -19,6 +20,8 @@ export interface LandingCopy {
 export const LANDING_COPY: Record<LandingLang, LandingCopy> = {
   en: {
     tagline: "Save yourself from tutorial hell.",
+    subhead: "Describe what you want to build. An AI agent designs a real project around it, "
+      + "grounded in an actual GitHub repository -- and you write every line yourself.",
     howItWorks: "Here's how it works:",
     steps: [
       {
@@ -50,6 +53,8 @@ export const LANDING_COPY: Record<LandingLang, LandingCopy> = {
   },
   fr: {
     tagline: "Échappez à l'enfer des tutoriels.",
+    subhead: "Décris ce que tu veux construire. Un agent IA conçoit un vrai projet autour, ancré "
+      + "dans un vrai dépôt GitHub -- et tu écris chaque ligne toi-même.",
     howItWorks: "Voici comment ça marche :",
     steps: [
       {
@@ -81,6 +86,8 @@ export const LANDING_COPY: Record<LandingLang, LandingCopy> = {
   },
   es: {
     tagline: "Líbrate del infierno de los tutoriales.",
+    subhead: "Describe lo que quieres construir. Un agente de IA diseña un proyecto real a partir "
+      + "de eso, basado en un repositorio real de GitHub -- y tú escribes cada línea.",
     howItWorks: "Así es como funciona:",
     steps: [
       {
@@ -112,6 +119,8 @@ export const LANDING_COPY: Record<LandingLang, LandingCopy> = {
   },
   de: {
     tagline: "Erspar dir die Tutorial-Hölle.",
+    subhead: "Beschreib, was du bauen willst. Ein KI-Agent entwirft ein echtes Projekt darum "
+      + "herum, verankert in einem echten GitHub-Repository -- und du schreibst jede Zeile selbst.",
     howItWorks: "So funktioniert's:",
     steps: [
       {

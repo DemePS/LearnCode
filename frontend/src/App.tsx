@@ -952,24 +952,33 @@ function App() {
     }
     const landingCopy = LANDING_COPY[landingLang];
     return (
-      <div className="shell shell-centered shell-intro">
-        <div className="intro-orb intro-orb-a" aria-hidden="true" />
-        <div className="intro-orb intro-orb-b" aria-hidden="true" />
-        <select
-          className="intro-lang-select"
-          aria-label="Language"
-          value={landingLang}
-          onChange={(e) => setLandingLang(e.target.value as LandingLang)}
-        >
-          {LANDING_LANGS.map(({ code, label }) => (
-            <option key={code} value={code}>{label}</option>
-          ))}
-        </select>
-        <div className="signin intro">
-          <div className="intro-content">
-            <div className="intro-pitch">
-              <h1>LearnCode</h1>
-              <p className="intro-tagline">{landingCopy.tagline}</p>
+      <div className="shell shell-intro">
+        <nav className="intro-nav">
+          <div className="intro-logo">
+            <svg viewBox="0 0 32 32" aria-hidden="true">
+              <rect width="32" height="32" rx="9" fill="#2e7d5b" />
+              <path d="M11 11 L6 16 L11 21 M21 11 L26 16 L21 21" stroke="#f2ede0"
+                  strokeWidth="2.6" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            <span>LearnCode</span>
+          </div>
+          <select
+            className="intro-lang-select"
+            aria-label="Language"
+            value={landingLang}
+            onChange={(e) => setLandingLang(e.target.value as LandingLang)}
+          >
+            {LANDING_LANGS.map(({ code, label }) => (
+              <option key={code} value={code}>{label}</option>
+            ))}
+          </select>
+        </nav>
+
+        <div className="intro-hero">
+          <div className="intro-hero-text">
+            <h1>{landingCopy.tagline}</h1>
+            <p>{landingCopy.subhead}</p>
+            <div className="intro-hero-cta">
               <a className="btn btn-primary" href={GITHUB_LOGIN_URL}>{landingCopy.signIn}</a>
               <button
                 type="button"
@@ -982,47 +991,23 @@ function App() {
                 {landingCopy.seeExamples}
               </button>
             </div>
-            <div className="intro-agent" aria-hidden="true">
-              <svg viewBox="0 0 140 136">
-                <path d="M70 8v14" stroke="#4caf82" strokeWidth="3" strokeLinecap="round" />
-                <circle cx="70" cy="6" r="5.5" fill="#4caf82" />
-                {/* The robot: a head/shoulders shape only -- the laptop below is the point, not a
-                    full body, so there's nothing competing with "it's the one typing". */}
-                <rect x="38" y="22" width="64" height="48" rx="22" fill="#2e7d5b" />
-                <circle cx="56" cy="46" r="8.5" fill="#f2ede0" />
-                <circle cx="84" cy="46" r="8.5" fill="#f2ede0" />
-                <circle cx="57.5" cy="47" r="3.6" fill="#17271f" />
-                <circle cx="85.5" cy="47" r="3.6" fill="#17271f" />
-                {/* Arms reaching down to the keyboard, drawn behind the laptop so they read as
-                    resting on it, hands implied rather than drawn. */}
-                <path d="M46 66q-14 10-14 28" stroke="#245f46" strokeWidth="9" fill="none"
-                    strokeLinecap="round" />
-                <path d="M94 66q14 10 14 28" stroke="#245f46" strokeWidth="9" fill="none"
-                    strokeLinecap="round" />
-                {/* The laptop: an open screen with a few lines of "code" it's actively writing, a
-                    blinking cursor at the end of the last line, and a flat keyboard base. This is
-                    the one detail that actually says "agent", not just "friendly character". */}
-                <rect x="40" y="76" width="60" height="38" rx="4" fill="#17271f" />
-                <rect x="46" y="83" width="30" height="4" rx="2" fill="#4caf82" opacity="0.8" />
-                <rect x="46" y="92" width="40" height="4" rx="2" fill="#4caf82" opacity="0.55" />
-                <rect x="46" y="101" width="22" height="4" rx="2" fill="#4caf82" opacity="0.8" />
-                <rect className="intro-agent-cursor" x="70" y="101" width="5" height="4" fill="#f2ede0" />
-                <path d="M32 114h76l6 14H26z" fill="#245f46" />
-              </svg>
-            </div>
-            <div className="intro-how">
-              <p className="intro-how-label">{landingCopy.howItWorks}</p>
-              <ul className="intro-steps intro-steps-cards">
-                {landingCopy.steps.map((step, i) => (
-                  <li key={step.title}>
-                    <span className="intro-icon" aria-hidden="true">{INTRO_ICONS[i]}</span>
-                    <strong>{step.title}.</strong>
-                    <span>{step.text}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
           </div>
+          <div className="intro-hero-visual">
+            <img src="/hero-roadmap.png" alt="A real roadmap of exercises generated by LearnCode" />
+          </div>
+        </div>
+
+        <div className="intro-how">
+          <p className="intro-how-label">{landingCopy.howItWorks}</p>
+          <ul className="intro-steps intro-steps-cards">
+            {landingCopy.steps.map((step, i) => (
+              <li key={step.title}>
+                <span className="intro-icon" aria-hidden="true">{INTRO_ICONS[i]}</span>
+                <strong>{step.title}.</strong>
+                <span>{step.text}</span>
+              </li>
+            ))}
+          </ul>
         </div>
       </div>
     );
