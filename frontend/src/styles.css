@@ -631,7 +631,9 @@ main {
    rather than a flat inline image that looks pasted in. */
 .intro-hero-visual {
   display: flex;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
 }
 
 .intro-hero-visual img {
@@ -641,6 +643,35 @@ main {
   border: 1px solid rgba(255, 255, 255, 0.1);
   box-shadow: 0 30px 70px rgba(0, 0, 0, 0.45);
   transform: rotate(-1.5deg);
+}
+
+/* One short line per thing the screenshot shows -- the diagram, the code, Ask AI -- so a visitor
+   who only glances at the image still gets why each piece is there. */
+.intro-hero-notes {
+  width: 100%;
+  max-width: 480px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.intro-hero-notes li {
+  position: relative;
+  padding-left: 22px;
+  color: #c7cad1;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.intro-hero-notes li::before {
+  content: "✓";
+  position: absolute;
+  left: 0;
+  color: #4caf82;
+  font-weight: 700;
 }
 
 .intro-how {

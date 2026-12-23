@@ -995,6 +995,9 @@ function App() {
           <div className="intro-hero-visual">
             <img src="/hero-gateway.png"
                 alt="A real LearnCode project: an architecture diagram, real generated code, and the Ask AI button" />
+            <ul className="intro-hero-notes">
+              {landingCopy.heroNotes.map((note) => <li key={note}>{note}</li>)}
+            </ul>
           </div>
         </div>
 

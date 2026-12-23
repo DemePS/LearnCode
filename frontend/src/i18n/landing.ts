@@ -9,6 +9,7 @@ export type LandingLang = "en" | "fr" | "es" | "de";
 export interface LandingCopy {
   tagline: string;
   subhead: string;
+  heroNotes: string[];
   howItWorks: string;
   steps: { title: string; text: string }[];
   signIn: string;
@@ -22,6 +23,11 @@ export const LANDING_COPY: Record<LandingLang, LandingCopy> = {
     tagline: "Save yourself from tutorial hell.",
     subhead: "Describe what you want to build. An AI agent designs a real project around it, "
       + "grounded in an actual GitHub repository -- and you write every line yourself.",
+    heroNotes: [
+      "You get a description of the final architecture to build, for every project.",
+      "The code is provided so you learn real software practices.",
+      "Ask AI lets you ask questions directly about the project or the exercise you have open.",
+    ],
     howItWorks: "Here's how it works:",
     steps: [
       {
@@ -55,6 +61,11 @@ export const LANDING_COPY: Record<LandingLang, LandingCopy> = {
     tagline: "Échappez à l'enfer des tutoriels.",
     subhead: "Décris ce que tu veux construire. Un agent IA conçoit un vrai projet autour, ancré "
       + "dans un vrai dépôt GitHub -- et tu écris chaque ligne toi-même.",
+    heroNotes: [
+      "Vous avez une description de l'architecture finale à construire, pour chaque projet.",
+      "Le code est fourni pour que vous appreniez les bonnes pratiques logicielles.",
+      "Ask AI vous permet de poser vos questions directement sur le projet ou l'exercice ouvert.",
+    ],
     howItWorks: "Voici comment ça marche :",
     steps: [
       {
@@ -88,6 +99,11 @@ export const LANDING_COPY: Record<LandingLang, LandingCopy> = {
     tagline: "Líbrate del infierno de los tutoriales.",
     subhead: "Describe lo que quieres construir. Un agente de IA diseña un proyecto real a partir "
       + "de eso, basado en un repositorio real de GitHub -- y tú escribes cada línea.",
+    heroNotes: [
+      "Tienes una descripción de la arquitectura final a construir, para cada proyecto.",
+      "El código se proporciona para que aprendas buenas prácticas de software.",
+      "Ask AI te permite preguntar directamente sobre el proyecto o el ejercicio abierto.",
+    ],
     howItWorks: "Así es como funciona:",
     steps: [
       {
@@ -121,6 +137,11 @@ export const LANDING_COPY: Record<LandingLang, LandingCopy> = {
     tagline: "Erspar dir die Tutorial-Hölle.",
     subhead: "Beschreib, was du bauen willst. Ein KI-Agent entwirft ein echtes Projekt darum "
       + "herum, verankert in einem echten GitHub-Repository -- und du schreibst jede Zeile selbst.",
+    heroNotes: [
+      "Du bekommst eine Beschreibung der fertigen Architektur, die du bauen wirst, für jedes Projekt.",
+      "Der Code wird bereitgestellt, damit du echte Software-Praktiken lernst.",
+      "Mit Ask AI stellst du Fragen direkt zum geöffneten Projekt oder zur Übung.",
+    ],
     howItWorks: "So funktioniert's:",
     steps: [
       {
