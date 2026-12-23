@@ -43,14 +43,17 @@ TEMPLATES: dict[str, dict[str, str]] = {
     "ai-agent-python": {
         "session_id": "f6c3df43b1ad4a3caf8bf0f1b8b7437a",
         "level": "Beginner Python",
+        "category": "Agentic AI",
     },
     "fullstack-js-aws": {
         "session_id": "a1e2caa7e2b84a5dbb8c4e7c6c9b9b61",
         "level": "Beginner",
+        "category": "Full-Stack Developer",
     },
     "ai-engineering-triagedesk": {
         "session_id": "becafe2a732645398713171e23d6bdc7",
         "level": "AI engineering",
+        "category": "AI Engineering",
     },
 }
 
@@ -74,7 +77,10 @@ async def list_templates() -> TemplateListResponse:
         if row is None:
             continue  # not generated yet, or its row was lost -- skip rather than 500 the whole list
         out.append(
-            TemplateSummary(slug=slug, objective=row.objective, title=row.title, level=info["level"])
+            TemplateSummary(
+                slug=slug, objective=row.objective, title=row.title,
+                level=info["level"], category=info["category"],
+            )
         )
     return TemplateListResponse(templates=out)
 

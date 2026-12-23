@@ -61,7 +61,8 @@ def template_session(user_factory, monkeypatch):
         [f"ex{i}" for i in range(1, 5)],
     )
     monkeypatch.setitem(
-        templates.TEMPLATES, "test-template", {"session_id": session_id, "level": "Test level"}
+        templates.TEMPLATES, "test-template",
+        {"session_id": session_id, "level": "Test level", "category": "Test category"},
     )
     monkeypatch.setattr(templates, "FREE_EXERCISES", 3)
     return session_id
@@ -73,6 +74,7 @@ def test_list_templates(client, template_session):
     by_slug = {t["slug"]: t for t in response.json()["templates"]}
     assert by_slug["test-template"]["objective"] == "Learn testing, for real"
     assert by_slug["test-template"]["level"] == "Test level"
+    assert by_slug["test-template"]["category"] == "Test category"
 
 
 def test_roadmap_is_public_and_shows_every_item(client, template_session):

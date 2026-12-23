@@ -808,6 +808,17 @@ function App() {
     if (showExamples) {
       const templates = exampleTemplates ?? [];
       const current = templates[exampleTemplateIndex];
+      // Grouped by category, in each category's first-appearance order, so a visitor browsing by
+      // what they want to learn (agentic AI, full-stack, ...) doesn't have to read every tab title.
+      const categories: { category: string; templates: TemplateSummary[] }[] = [];
+      for (const t of templates) {
+        let group = categories.find((c) => c.category === t.category);
+        if (!group) {
+          group = { category: t.category, templates: [] };
+          categories.push(group);
+        }
+        group.templates.push(t);
+      }
       const roadmapBlock = exampleRoadmapPage?.blocks.find((b) => b.type === "roadmap") as
         | RoadmapBlock
         | undefined;
@@ -837,21 +848,31 @@ function App() {
                 Real roadmaps, open -- the first {TEMPLATE_FREE_EXERCISES} exercises of each
                 included.
               </div>
-              {templates.length > 0 && (
-                <div className="intro-examples-tabs">
-                  {templates.map((t, i) => (
-                    <button
-                      key={t.slug}
-                      type="button"
-                      className={`intro-examples-tab${i === exampleTemplateIndex ? " active" : ""}`}
-                      onClick={() => {
-                        setExampleTemplateIndex(i);
-                        setExampleOpenAction(null);
-                        setExampleLocked(false);
-                      }}
-                    >
-                      {t.title ?? t.objective}
-                    </button>
+              {categories.length > 0 && (
+                <div className="intro-examples-categories">
+                  {categories.map((group) => (
+                    <div key={group.category} className="intro-examples-category">
+                      <div className="intro-examples-category-label">{group.category}</div>
+                      <div className="intro-examples-tabs">
+                        {group.templates.map((t) => {
+                          const i = templates.indexOf(t);
+                          return (
+                            <button
+                              key={t.slug}
+                              type="button"
+                              className={`intro-examples-tab${i === exampleTemplateIndex ? " active" : ""}`}
+                              onClick={() => {
+                                setExampleTemplateIndex(i);
+                                setExampleOpenAction(null);
+                                setExampleLocked(false);
+                              }}
+                            >
+                              {t.title ?? t.objective}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
                   ))}
                 </div>
               )}
