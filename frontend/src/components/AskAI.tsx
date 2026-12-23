@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { askQuestion, warmupAskAI } from "../api";
+import { GITHUB_LOGIN_URL, askQuestion, warmupAskAI } from "../api";
 import { Md } from "./Md";
 import type { Page } from "../types";
 
@@ -15,22 +15,34 @@ interface Exchange {
  * the learner is currently looking at (undefined on the project list): sent as this question's
  * context so the model knows which exercise it's about, instead of guessing from a resumed
  * conversation that may be long gone or never wrote this project's exercises at all (see agent.py's
- * ask()). */
-export function AskAI({ sessionId, page }: { sessionId: string; page?: Page | null }) {
+ * ask()).
+ *
+ * `signedOut`, instead of a real `sessionId`, is for the public "see some examples" exercise view:
+ * the button is real (so a visitor sees Ask AI is part of the product), but expanding it offers
+ * nothing to ask into yet -- there's no session to warm up or send a question against -- just the
+ * same sign-in CTA the rest of that screen already uses. */
+type AskAIProps =
+  | { sessionId: string; page?: Page | null; signedOut?: false }
+  | { sessionId?: undefined; page?: Page | null; signedOut: true };
+
+export function AskAI(props: AskAIProps) {
+  const { page, signedOut } = props;
+  const sessionId = signedOut ? undefined : props.sessionId;
   const [open, setOpen] = useState(false);
   const [question, setQuestion] = useState("");
   const [asking, setAsking] = useState(false);
   const [history, setHistory] = useState<Exchange[]>([]);
 
   // Fired once when this page opens, whether or not the learner ever asks anything -- see
-  // warmupAskAI's own comment for why that's free to do.
+  // warmupAskAI's own comment for why that's free to do. Nothing to warm up for a visitor with no
+  // session at all.
   useEffect(() => {
-    warmupAskAI(sessionId);
+    if (sessionId) warmupAskAI(sessionId);
   }, [sessionId]);
 
   async function send(q: string) {
     const text = q.trim();
-    if (!text || asking) return;
+    if (!text || asking || !sessionId) return;
     setAsking(true);
     setQuestion("");
     const exchange: Exchange = { question: text };
@@ -58,49 +70,59 @@ export function AskAI({ sessionId, page }: { sessionId: string; page?: Page | nu
         <span className="ask-ai-title">💬 Ask AI</span>
         <span className="ask-ai-chevron" aria-hidden="true">{open ? "⌄" : "⌃"}</span>
       </button>
-      {open && (
-        <div className="ask-ai-history">
-          {history.length === 0 && (
-            <p className="ask-ai-empty">
-              Ask a question about what you're building -- this won't change what's on your screen.
-            </p>
-          )}
-          {history.map((e, i) => (
-            <div className="ask-ai-exchange" key={i}>
-              <div className="ask-ai-question">{e.question}</div>
-              {e.answer && (
-                <div className="ask-ai-answer">
-                  <Md>{e.answer}</Md>
-                </div>
-              )}
-              {e.error && <div className="ask-ai-error">{e.error}</div>}
-              {!e.answer && !e.error && <div className="ask-ai-thinking">Thinking…</div>}
-            </div>
-          ))}
+      {signedOut ? (
+        <div className="ask-ai-signin">
+          <p className="ask-ai-empty">Sign in to ask questions about what you're building.</p>
+          <a className="btn btn-primary" href={GITHUB_LOGIN_URL}>Sign in to use Ask AI</a>
         </div>
+      ) : (
+        <>
+          {open && (
+            <div className="ask-ai-history">
+              {history.length === 0 && (
+                <p className="ask-ai-empty">
+                  Ask a question about what you're building -- this won't change what's on your
+                  screen.
+                </p>
+              )}
+              {history.map((e, i) => (
+                <div className="ask-ai-exchange" key={i}>
+                  <div className="ask-ai-question">{e.question}</div>
+                  {e.answer && (
+                    <div className="ask-ai-answer">
+                      <Md>{e.answer}</Md>
+                    </div>
+                  )}
+                  {e.error && <div className="ask-ai-error">{e.error}</div>}
+                  {!e.answer && !e.error && <div className="ask-ai-thinking">Thinking…</div>}
+                </div>
+              ))}
+            </div>
+          )}
+          <form
+            className="ask-ai-input-row"
+            onSubmit={(e) => {
+              e.preventDefault();
+              send(question);
+            }}
+          >
+            <input
+              type="text"
+              value={question}
+              onChange={(e) => {
+                setQuestion(e.target.value);
+                if (!open) setOpen(true);
+              }}
+              onFocus={() => setOpen(true)}
+              placeholder="Ask a question about what you're building…"
+              disabled={asking}
+            />
+            <button className="btn btn-primary" type="submit" disabled={asking || !question.trim()}>
+              Ask
+            </button>
+          </form>
+        </>
       )}
-      <form
-        className="ask-ai-input-row"
-        onSubmit={(e) => {
-          e.preventDefault();
-          send(question);
-        }}
-      >
-        <input
-          type="text"
-          value={question}
-          onChange={(e) => {
-            setQuestion(e.target.value);
-            if (!open) setOpen(true);
-          }}
-          onFocus={() => setOpen(true)}
-          placeholder="Ask a question about what you're building…"
-          disabled={asking}
-        />
-        <button className="btn btn-primary" type="submit" disabled={asking || !question.trim()}>
-          Ask
-        </button>
-      </form>
     </div>
   );
 }

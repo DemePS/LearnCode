@@ -844,11 +844,16 @@ function App() {
           <main>
             <h1>Try one for real, before you sign in</h1>
             <div className="intro-examples">
-              <div className="intro-examples-label">
-                Real roadmaps, open -- the first {TEMPLATE_FREE_EXERCISES} exercises of each
-                included.
-              </div>
-              {categories.length > 0 && (
+              {/* Once an exercise is actually open, the picker above it (label + every other
+                  project's tab) is just clutter above the thing the visitor came to read -- same
+                  reasoning as hiding the roadmap's own "continue" row below. */}
+              {!openExercise && (
+                <div className="intro-examples-label">
+                  Real roadmaps, open -- the first {TEMPLATE_FREE_EXERCISES} exercises of each
+                  included.
+                </div>
+              )}
+              {!openExercise && categories.length > 0 && (
                 <div className="intro-examples-categories">
                   {categories.map((group) => (
                     <div key={group.category} className="intro-examples-category">
@@ -968,6 +973,9 @@ function App() {
               </div>
             )}
           </main>
+          {/* Visible once a visitor has an actual exercise open, same as the real app -- not on the
+              template list or the roadmap overview, which have nothing to ask a question about yet. */}
+          {openExercise && <AskAI signedOut />}
         </div>
       );
     }
@@ -1033,6 +1041,21 @@ function App() {
               </li>
             ))}
           </ul>
+          {/* Same CTAs as the hero, repeated here: a visitor who scrolled this far to read "how it
+              works" shouldn't have to scroll back up to actually act on it. */}
+          <div className="intro-hero-cta intro-bottom-cta">
+            <a className="btn btn-primary" href={GITHUB_LOGIN_URL}>{landingCopy.signIn}</a>
+            <button
+              type="button"
+              className="btn btn-soft"
+              onClick={() => {
+                navigate({ screen: "examples" });
+                setRoute({ screen: "examples" });
+              }}
+            >
+              {landingCopy.seeExamples}
+            </button>
+          </div>
         </div>
       </div>
     );

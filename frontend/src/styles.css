@@ -687,6 +687,13 @@ main {
   text-align: left;
 }
 
+/* Same buttons as the hero (.intro-hero-cta covers color/hover), just centered here instead of
+   left-aligned -- there's no headline beside them this time around to anchor a left edge to. */
+.intro-bottom-cta {
+  justify-content: center;
+  margin-top: 40px;
+}
+
 .intro-steps {
   margin: 0;
   padding: 0;
@@ -1668,6 +1675,27 @@ main {
 
 .ask-ai-input-row .btn-primary {
   background: linear-gradient(90deg, var(--accent), #a855f7);
+}
+
+/* Signed-out body (see some examples, exercise view): replaces .ask-ai-history + .ask-ai-input-row
+   with a sign-in CTA -- there's no session to ask a question into yet. */
+.ask-ai-signin {
+  display: none;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 4px 16px 16px;
+  border-top: 1px solid var(--border);
+  flex-direction: column;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.ask-ai.ask-ai-open .ask-ai-signin {
+  display: flex;
+}
+
+.ask-ai-signin .btn {
+  margin-top: 0;
 }
 
 /* The full-screen "a turn is running" view (components/ActivityFeed.tsx). It takes over the page for
