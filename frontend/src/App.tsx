@@ -879,28 +879,31 @@ function App() {
                   {categories.map((group) => (
                     <div key={group.category} className="intro-examples-category">
                       <div className="intro-examples-category-label">{group.category}</div>
-                      <div className="intro-examples-tabs">
+                      {/* Same card look as a signed-in learner's "Your projects" list (see
+                          ProjectList.tsx) -- a template a visitor can open is still a project, so it
+                          reads as one instead of a differently-styled pill. */}
+                      <ul className="project-list">
                         {group.templates.map((t) => {
                           const i = templates.indexOf(t);
                           return (
-                            <button
-                              key={t.slug}
-                              type="button"
-                              className={`intro-examples-tab${
-                                exampleTemplatePicked && i === exampleTemplateIndex ? " active" : ""
-                              }`}
-                              onClick={() => {
-                                setExampleTemplateIndex(i);
-                                setExampleOpenAction(null);
-                                setExampleLocked(false);
-                                setExampleTemplatePicked(true);
-                              }}
-                            >
-                              {t.title ?? t.objective}
-                            </button>
+                            <li key={t.slug} className="project-row">
+                              <button
+                                type="button"
+                                className="project-open"
+                                onClick={() => {
+                                  setExampleTemplateIndex(i);
+                                  setExampleOpenAction(null);
+                                  setExampleLocked(false);
+                                  setExampleTemplatePicked(true);
+                                }}
+                              >
+                                <span className="project-objective">{t.title ?? t.objective}</span>
+                                <span className="project-meta">{t.level}</span>
+                              </button>
+                            </li>
                           );
                         })}
-                      </div>
+                      </ul>
                     </div>
                   ))}
                 </div>
