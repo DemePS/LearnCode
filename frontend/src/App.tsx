@@ -843,6 +843,13 @@ function App() {
         | RoadmapBlock
         | undefined;
       const openExercise = exampleOpenAction ? exampleExercises[exampleOpenAction] : undefined;
+      // Same ExerciseIndex shape the signed-in app builds from its own roadmap (see
+      // actionLabel.ts), so the exact same RoadmapToc sidebar can be reused here rather than
+      // reinvented -- a visitor looking at an example exercise sees exactly what a real project
+      // looks like, roadmap sidebar included, not just its main content.
+      const exampleExerciseIndex: ExerciseIndex = exampleRoadmapPage
+        ? indexRoadmap(exampleRoadmapPage, EMPTY_INDEX)
+        : EMPTY_INDEX;
       return (
         <div className="shell">
           <TopBar
@@ -861,6 +868,7 @@ function App() {
               ← Back to sign in
             </button>
           </TopBar>
+          <div className="project-layout">
           <main>
             <h1>Try one for real, before you sign in</h1>
             <div className="intro-examples">
@@ -1013,6 +1021,19 @@ function App() {
               </div>
             )}
           </main>
+          {/* Never beside the picker or the roadmap itself, same rule as the signed-in app (see
+              App.tsx's own RoadmapToc usage) -- only beside an actual open exercise. */}
+          {exampleTemplatePicked && openExercise && (
+            <RoadmapToc
+              index={exampleExerciseIndex}
+              currentAction={exampleOpenAction}
+              onAction={(action) => {
+                const i = roadmapBlock?.items.findIndex((it) => it.open_action === action) ?? -1;
+                if (i >= 0) openExampleItem(action, i);
+              }}
+            />
+          )}
+          </div>
           {/* Visible once a visitor has an actual exercise open, same as the real app -- not on the
               template list or the roadmap overview, which have nothing to ask a question about yet. */}
           {openExercise && <AskAI signedOut />}
