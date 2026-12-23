@@ -858,6 +858,14 @@ function App() {
             fontScaleIndex={fontScaleIndex}
             onFontScaleChange={setFontScaleIndex}
           >
+            {/* Same place and style the real app puts its own "Back to roadmap" (see this
+                component's non-example render, further down) -- a top-bar link, not a bordered
+                button sitting awkwardly after the exercise's own content. */}
+            {exampleTemplatePicked && openExercise && (
+              <button className="btn btn-link" onClick={() => setExampleOpenAction(null)}>
+                Back to roadmap
+              </button>
+            )}
             <button
               className="btn btn-link"
               onClick={() => {
@@ -956,13 +964,6 @@ function App() {
                   <div className="block block-markdown">
                     <Md>{markdownOf(openExercise)}</Md>
                   </div>
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    onClick={() => setExampleOpenAction(null)}
-                  >
-                    Back to roadmap
-                  </button>
                 </div>
               ) : current && roadmapBlock && exampleRoadmapPage ? (
                 <>
