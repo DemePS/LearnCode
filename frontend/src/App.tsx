@@ -171,7 +171,7 @@ function App() {
   // app) are decided from it, so nothing else may render before it resolves.
   const [me, setMe] = useState<Me | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
-  // The two reference templates (see backend/app/templates.py), fetched once the examples screen is
+  // The reference templates (see backend/app/templates.py), fetched once the examples screen is
   // first shown -- null means "not fetched yet", [] means "fetched, server has none ready".
   const [exampleTemplates, setExampleTemplates] = useState<TemplateSummary[] | null>(null);
   const [exampleTemplateIndex, setExampleTemplateIndex] = useState(0);
@@ -834,7 +834,7 @@ function App() {
             <h1>Try one for real, before you sign in</h1>
             <div className="intro-examples">
               <div className="intro-examples-label">
-                Two real roadmaps, open -- the first {TEMPLATE_FREE_EXERCISES} exercises of each
+                Real roadmaps, open -- the first {TEMPLATE_FREE_EXERCISES} exercises of each
                 included.
               </div>
               {templates.length > 0 && (

@@ -1,4 +1,4 @@
-"""The two reference roadmaps shown to a visitor before they sign in.
+"""The reference roadmaps shown to a visitor before they sign in.
 
 Generated once, by hand, through the real agent pipeline (see scripts/generate_templates.py) --
 never regenerated per visitor, and never live: a visitor only ever reads rows this process already
@@ -7,7 +7,7 @@ and "Continue with this roadmap" free to grant (a row copy, no model call) regar
 people click it.
 
 Three things a signed-out visitor can do here, none of them touching the model:
-  - list the two templates and read their roadmaps (every item's title and summary, including the
+  - list the templates and read their roadmaps (every item's title and summary, including the
     locked ones -- nothing sensitive about a title)
   - read the first FREE_EXERCISES exercises of either one in full
   - ask to "Continue with this roadmap": copies the whole thing (all exercises, not just the free
@@ -47,6 +47,10 @@ TEMPLATES: dict[str, dict[str, str]] = {
     "fullstack-js-aws": {
         "session_id": "a1e2caa7e2b84a5dbb8c4e7c6c9b9b61",
         "level": "Beginner",
+    },
+    "ai-engineering-triagedesk": {
+        "session_id": "becafe2a732645398713171e23d6bdc7",
+        "level": "AI engineering",
     },
 }
 
