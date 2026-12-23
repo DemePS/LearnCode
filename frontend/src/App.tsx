@@ -983,22 +983,31 @@ function App() {
               </button>
             </div>
             <div className="intro-agent" aria-hidden="true">
-              <svg viewBox="0 0 120 128">
-                <path d="M60 10v16" stroke="#4caf82" strokeWidth="3" strokeLinecap="round" />
-                <circle cx="60" cy="8" r="6" fill="#4caf82" />
-                {/* Two little stub arms peeking out from behind the body, drawn first so the body
-                    overlaps their inner edge -- reads as arms resting at its sides, not floating. */}
-                <rect x="10" y="62" width="16" height="34" rx="8" fill="#245f46" />
-                <rect x="94" y="62" width="16" height="34" rx="8" fill="#245f46" />
-                <rect x="20" y="26" width="80" height="84" rx="32" fill="#2e7d5b" />
-                <circle cx="42" cy="64" r="11" fill="#f2ede0" />
-                <circle cx="78" cy="64" r="11" fill="#f2ede0" />
-                <circle cx="44" cy="65" r="4.6" fill="#17271f" />
-                <circle cx="80" cy="65" r="4.6" fill="#17271f" />
-                <path d="M46 86q14 12 28 0" stroke="#f2ede0" strokeWidth="4" fill="none"
+              <svg viewBox="0 0 140 136">
+                <path d="M70 8v14" stroke="#4caf82" strokeWidth="3" strokeLinecap="round" />
+                <circle cx="70" cy="6" r="5.5" fill="#4caf82" />
+                {/* The robot: a head/shoulders shape only -- the laptop below is the point, not a
+                    full body, so there's nothing competing with "it's the one typing". */}
+                <rect x="38" y="22" width="64" height="48" rx="22" fill="#2e7d5b" />
+                <circle cx="56" cy="46" r="8.5" fill="#f2ede0" />
+                <circle cx="84" cy="46" r="8.5" fill="#f2ede0" />
+                <circle cx="57.5" cy="47" r="3.6" fill="#17271f" />
+                <circle cx="85.5" cy="47" r="3.6" fill="#17271f" />
+                {/* Arms reaching down to the keyboard, drawn behind the laptop so they read as
+                    resting on it, hands implied rather than drawn. */}
+                <path d="M46 66q-14 10-14 28" stroke="#245f46" strokeWidth="9" fill="none"
                     strokeLinecap="round" />
-                <rect x="36" y="104" width="18" height="12" rx="6" fill="#245f46" />
-                <rect x="66" y="104" width="18" height="12" rx="6" fill="#245f46" />
+                <path d="M94 66q14 10 14 28" stroke="#245f46" strokeWidth="9" fill="none"
+                    strokeLinecap="round" />
+                {/* The laptop: an open screen with a few lines of "code" it's actively writing, a
+                    blinking cursor at the end of the last line, and a flat keyboard base. This is
+                    the one detail that actually says "agent", not just "friendly character". */}
+                <rect x="40" y="76" width="60" height="38" rx="4" fill="#17271f" />
+                <rect x="46" y="83" width="30" height="4" rx="2" fill="#4caf82" opacity="0.8" />
+                <rect x="46" y="92" width="40" height="4" rx="2" fill="#4caf82" opacity="0.55" />
+                <rect x="46" y="101" width="22" height="4" rx="2" fill="#4caf82" opacity="0.8" />
+                <rect className="intro-agent-cursor" x="70" y="101" width="5" height="4" fill="#f2ede0" />
+                <path d="M32 114h76l6 14H26z" fill="#245f46" />
               </svg>
             </div>
             <div className="intro-how">

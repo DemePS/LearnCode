@@ -633,20 +633,29 @@ main {
   text-align: center;
 }
 
-/* A small mascot, not another line of copy or a screenshot: a friendly filled-in character (round
-   body, stub arms and feet, a face) sitting between the pitch and "how it works" -- the one beat of
-   personality in a hero that's otherwise all text and cards, standing in for "a real agent builds
-   this for you". Plain inline SVG with its own fill colors (not currentColor, unlike the four step
-   icons above), since a character reads better in flat color than as an outline. */
+/* A small mascot actively doing the job, not just standing there: a friendly character typing on a
+   laptop whose screen shows lines of code and a blinking cursor -- a smiling blob alone (an earlier
+   attempt) read as decoration, not as "an agent is building this for you". Plain inline SVG with its
+   own fill colors (not currentColor, unlike the four step icons above), since a character reads
+   better in flat color than as an outline. */
 .intro-agent {
   display: flex;
   justify-content: center;
 }
 
 .intro-agent svg {
-  width: 104px;
-  height: 112px;
+  width: 120px;
+  height: 118px;
   filter: drop-shadow(0 0 28px rgba(76, 175, 130, 0.3));
+}
+
+.intro-agent-cursor {
+  animation: intro-agent-blink 1s step-end infinite;
+}
+
+@keyframes intro-agent-blink {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0; }
 }
 
 .intro-how {
@@ -986,7 +995,8 @@ main {
 @media (prefers-reduced-motion: reduce) {
   .signin.intro,
   .intro-steps li,
-  .intro-icon {
+  .intro-icon,
+  .intro-agent-cursor {
     animation: none;
     opacity: 1;
   }
