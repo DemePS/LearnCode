@@ -762,46 +762,22 @@ main {
 .intro-examples-categories {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 22px;
   margin-bottom: 12px;
 }
 
 .intro-examples-category-label {
   color: var(--muted);
-  font-size: 0.72rem;
+  font-size: 0.8rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  margin-bottom: 4px;
+  margin-bottom: 8px;
 }
 
-.intro-examples-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.intro-examples-tab {
-  background: var(--overlay-weak);
-  border: 1px solid var(--border);
-  color: var(--muted);
-  border-radius: 999px;
-  padding: 6px 12px;
-  font-size: 0.8rem;
-  cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
-}
-
-.intro-examples-tab:hover:not(.active) {
-  border-color: var(--overlay-strong);
-  color: var(--text);
-}
-
-.intro-examples-tab.active {
-  background: #2e7d5b;
-  border-color: transparent;
-  color: white;
-}
+/* .project-list/.project-row/.project-open/.project-objective/.project-meta (defined further down,
+   shared with the signed-in "Your projects" list) style the templates themselves -- only the
+   per-category grouping above them is specific to this screen. */
 
 .intro-examples .block-roadmap {
   margin: 0;
