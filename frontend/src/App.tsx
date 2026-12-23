@@ -111,6 +111,19 @@ const FONT_SCALE_STORAGE_KEY = "learncode.font_scale";
 // size in styles.css scales together.
 const FONT_SCALES = [0.875, 1, 1.125, 1.25];
 
+/** The one LearnCode mark, used both in TopBar (every signed-in/admin screen) and the pre-sign-in
+ * landing nav -- previously two separately-drawn SVGs (and a third, different one in favicon.svg)
+ * that had already drifted in color and shape from each other. */
+function BrandMark() {
+  return (
+    <svg viewBox="0 0 32 32" aria-hidden="true">
+      <rect width="32" height="32" rx="9" fill="#2e7d5b" />
+      <path d="M11 11 L6 16 L11 21 M21 11 L26 16 L21 21" stroke="#f2ede0"
+          strokeWidth="2.6" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 /** The brand + a row of this screen's own action buttons, with the theme and font-size controls
  * always present at the end -- previously five near-identical copies of this same header, inlined
  * separately in each screen (see git history), which is exactly the kind of near-duplication a
@@ -130,7 +143,10 @@ function TopBar({
 }) {
   return (
     <header className="topbar">
-      <span className="brand">LearnCode</span>
+      <span className="brand">
+        <BrandMark />
+        LearnCode
+      </span>
       <div className="topbar-actions">
         {children}
         <div className="font-scale-group" role="group" aria-label="Text size">
@@ -1005,11 +1021,7 @@ function App() {
       <div className="shell shell-intro">
         <nav className="intro-nav">
           <div className="intro-logo">
-            <svg viewBox="0 0 32 32" aria-hidden="true">
-              <rect width="32" height="32" rx="9" fill="#2e7d5b" />
-              <path d="M11 11 L6 16 L11 21 M21 11 L26 16 L21 21" stroke="#f2ede0"
-                  strokeWidth="2.6" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
+            <BrandMark />
             <span>LearnCode</span>
           </div>
           <select
