@@ -793,9 +793,15 @@ def _cancelled_page() -> dict:
     needs fixing, not as "you asked to stop"). The frontend acts on the cancellation the moment it
     posts /cancel, before this page could ever be fetched, so in practice nobody normally sees this --
     it exists so a session that gets reopened later (or a poll that lands after all) still shows
-    something sensible rather than whatever half-finished state the turn was in."""
+    something sensible rather than whatever half-finished state the turn was in.
+
+    Does carry its own "_cancelled" marker, read by store.latest_page(): without it, a project that
+    already has real exercises stored would permanently show this stub on every later visit, instead
+    of falling back to the last real page -- it's the newest row by seq, and nothing ever replaces
+    it once the learner moves on rather than retrying that one cancelled step."""
     return {
         "title": "Cancelled",
+        "_cancelled": True,
         "blocks": [
             {"type": "markdown", "content": "This step was cancelled before it finished."},
         ],

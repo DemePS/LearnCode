@@ -53,6 +53,24 @@ def test_latest_page_skips_errors_but_stores_them(store, user_factory):
         assert s.query(db.Page).filter_by(kind="error").count() == 1
 
 
+def test_latest_page_skips_cancelled_stubs_but_stores_them(store, user_factory):
+    uid = user_factory("alice", 1)
+    sid = store.new_session_id()
+    store.create_session(sid, uid, "learn fastapi")
+    store.save_page(
+        sid, {"title": "Ex 1", "open_action": "open_ex1", "blocks": [{"type": "markdown"}]},
+        action="open_ex1")
+
+    store.save_page(sid, {"_cancelled": True, "title": "Cancelled",
+                          "blocks": [{"type": "markdown"}]}, action="open_ex2")
+
+    # A learner who re-opens this project later sees the last real exercise, not a permanent
+    # "Cancelled" stub for the one step they stopped mid-way (see agent.py's _cancelled_page).
+    assert store.latest_page(sid)["title"] == "Ex 1"
+    with db.session_scope() as s:
+        assert s.query(db.Page).filter(db.Page.action == "open_ex2").count() == 1
+
+
 def test_latest_page_of_unknown_session_is_none(store):
     assert store.latest_page("f" * 32) is None
 

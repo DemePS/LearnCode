@@ -484,19 +484,27 @@ def latest_page(session_id: str) -> dict | None:
 
     Error pages are stored (they are the only trace of a failed turn) but skipped here, so a browser
     refresh after a model failure redraws the learner's last good screen instead of replacing it with
-    "Something went wrong"."""
+    "Something went wrong". A cancelled-turn page (agent.py's _cancelled_page, marked "_cancelled") is
+    skipped the same way: it's a stub for the one step the learner stopped mid-way, not a replacement
+    for whatever real content -- the roadmap, an earlier exercise -- this project already has. Filtered
+    in Python, not SQL: the marker lives inside the JSON payload, and a session's page count is small
+    enough that scanning it back-to-front costs nothing worth a database-specific JSON query for."""
     try:
         ensure_session_id(session_id)
     except ValueError:
         return None
     with db.session_scope() as s:
-        row = (
+        rows = (
             s.query(db.Page)
             .filter(db.Page.session_id == session_id, db.Page.kind != "error")
             .order_by(db.Page.seq.desc())
-            .first()
+            .all()
         )
-        return row.payload if row is not None else None
+    for row in rows:
+        if isinstance(row.payload, dict) and row.payload.get("_cancelled"):
+            continue
+        return row.payload
+    return None
 
 
 # How many recent exchanges ask_history hands back to agent.ask(): enough for a short back-and-forth

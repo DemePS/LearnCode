@@ -166,10 +166,10 @@ def _own_session(session_id: str, user: User) -> LearnSession:
 
 
 def _public(page: dict) -> dict:
-    """Drop the internal "_error" marker (db.classify_page reads it) so the client always receives
-    exactly the page shape it always has."""
-    if "_error" in page:
-        page = {k: v for k, v in page.items() if k != "_error"}
+    """Drop internal markers ("_error", read by db.classify_page; "_cancelled", read by
+    store.latest_page) so the client always receives exactly the page shape it always has."""
+    if "_error" in page or "_cancelled" in page:
+        page = {k: v for k, v in page.items() if k not in ("_error", "_cancelled")}
     return page
 
 
