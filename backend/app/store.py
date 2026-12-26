@@ -313,8 +313,24 @@ def save_pages(session_id: str, pages: list[dict], actions: list[str | None]) ->
     raise RuntimeError("unreachable")
 
 
+# What agent.py's _cancelled_page looked like before it carried a "_cancelled" marker. Those rows are
+# still in the database, so they are recognised by their exact content.
+_OLD_CANCELLED_BLOCKS = [{"type": "markdown", "content": "This step was cancelled before it finished."}]
+
+
+def _is_cancelled(page: object) -> bool:
+    """Whether a stored page is only the stub of a turn the learner stopped mid-way."""
+    if not isinstance(page, dict):
+        return False
+    return bool(page.get("_cancelled")) or (
+        page.get("title") == "Cancelled" and page.get("blocks") == _OLD_CANCELLED_BLOCKS)
+
+
 def page_for_action(session_id: str, action: str) -> dict | None:
     """The stored page for one action id, newest first, or None if no turn ever produced one.
+
+    The stub of a cancelled turn is skipped: serving it back would block that step for good, since the
+    caller only runs a turn when nothing is stored.
 
     What makes a roadmap item free to open: the exercise was generated with the roadmap, so this is a
     database read rather than a model call. None means "no stored page" and the caller runs a turn."""
@@ -323,13 +339,13 @@ def page_for_action(session_id: str, action: str) -> dict | None:
     except ValueError:
         return None
     with db.session_scope() as s:
-        row = (
+        rows = (
             s.query(db.Page)
             .filter(db.Page.session_id == session_id, db.Page.action == action)
             .order_by(db.Page.seq.desc())
-            .first()
+            .all()
         )
-        return row.payload if row is not None else None
+        return next((row.payload for row in rows if not _is_cancelled(row.payload)), None)
 
 
 def last_real_request(session_id: str) -> tuple[str, dict] | None:
@@ -500,11 +516,7 @@ def latest_page(session_id: str) -> dict | None:
             .order_by(db.Page.seq.desc())
             .all()
         )
-    for row in rows:
-        if isinstance(row.payload, dict) and row.payload.get("_cancelled"):
-            continue
-        return row.payload
-    return None
+        return next((row.payload for row in rows if not _is_cancelled(row.payload)), None)
 
 
 # How many recent exchanges ask_history hands back to agent.ask(): enough for a short back-and-forth

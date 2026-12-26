@@ -71,6 +71,24 @@ def test_latest_page_skips_cancelled_stubs_but_stores_them(store, user_factory):
         assert s.query(db.Page).filter(db.Page.action == "open_ex2").count() == 1
 
 
+def test_cancelled_stubs_never_block_a_project_or_a_step(store, user_factory):
+    from app.agent import _cancelled_page
+
+    marked = _cancelled_page()
+    before_the_marker = {k: v for k, v in marked.items() if k != "_cancelled"}  # rows already stored
+    for n, stub in enumerate((marked, before_the_marker), start=1):
+        sid = store.new_session_id()
+        store.create_session(sid, user_factory(f"learner{n}", n), "learn fastapi")
+        exercise = {"title": "Ex 1", "open_action": "open_ex1", "blocks": [{"type": "markdown"}]}
+        store.save_page(sid, exercise, action="open_ex1")
+        store.save_page(sid, stub, action="hint")
+
+        assert store.latest_page(sid)["title"] == "Ex 1"
+        assert store.page_for_action(sid, "hint") is None       # so clicking it again runs a new turn
+        store.save_page(sid, stub, action="open_ex1")
+        assert store.page_for_action(sid, "open_ex1")["title"] == "Ex 1"
+
+
 def test_latest_page_of_unknown_session_is_none(store):
     assert store.latest_page("f" * 32) is None
 
