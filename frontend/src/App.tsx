@@ -111,15 +111,21 @@ const FONT_SCALE_STORAGE_KEY = "learncode.font_scale";
 // size in styles.css scales together.
 const FONT_SCALES = [0.875, 1, 1.125, 1.25];
 
-/** The one LearnCode mark, used both in TopBar (every signed-in/admin screen) and the pre-sign-in
- * landing nav -- previously two separately-drawn SVGs (and a third, different one in favicon.svg)
- * that had already drifted in color and shape from each other. */
+/** The one LearnCode mark: blocks forming an L, and the learner's own piece slotting in. Used both in
+ * TopBar (every signed-in/admin screen) and the pre-sign-in landing nav -- previously two separately-drawn SVGs (and a third, different one in favicon.svg)
+ * that had already drifted in color and shape from each other. Keep public/favicon.svg identical. */
 function BrandMark() {
   return (
     <svg viewBox="0 0 32 32" aria-hidden="true">
       <rect width="32" height="32" rx="9" fill="#2e7d5b" />
-      <path d="M11 11 L6 16 L11 21 M21 11 L26 16 L21 21" stroke="#f2ede0"
-          strokeWidth="2.6" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+      <rect x="5" y="7.5" width="9.2" height="9.2" rx="1.6" fill="#f2ede0" />
+      <rect x="5" y="18" width="9.2" height="9.2" rx="1.6" fill="#f2ede0" />
+      <rect x="15.5" y="18" width="9.2" height="9.2" rx="1.6" fill="#f2ede0" />
+      <g transform="rotate(14 21.9 10)">
+        <rect x="17" y="5.1" width="9.8" height="9.8" rx="1.8" fill="#ffc24b" />
+        <circle cx="21.9" cy="8.6" r="1.9" fill="#1d5a40" />
+        <path d="M18.9 13.4c0-3.8 6-3.8 6 0z" fill="#1d5a40" />
+      </g>
     </svg>
   );
 }
