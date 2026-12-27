@@ -85,6 +85,11 @@ const SESSION_STORAGE_KEY = "learncode.session_id";
 // Reserved action id the frontend's own "Back to roadmap" button always sends, regardless of what
 // action ids the agent invented for its own buttons on the current page (see PAGE_SYSTEM_PROMPT).
 const SHOW_ROADMAP_ACTION = "show_roadmap";
+// Must match page_schema.RETRY_ACTION, the id of every error page's "Try again" button.
+const RETRY_ACTION = "retry";
+
+const OTHER_PROJECT_BUSY =
+  "This step still has to be written, and another project is being generated -- try again once it's done.";
 
 /** A fresh id per turn, so the activity feed polls the turn it is actually watching. `crypto` is
  * absent on an insecure origin, hence the fallback -- this id only has to be unique per turn. */
@@ -548,23 +553,22 @@ function App() {
   }
 
   function applyPage(id: string, resultPage: Page, replace: boolean) {
-    localStorage.setItem(SESSION_STORAGE_KEY, id);
-    setSessionId(id);
-    setPage(resultPage);
-    // A new project starts on its roadmap, and the URL says so -- so a reload lands there rather
-    // than on a bare /projects.
-    const next = routeForPage(resultPage, id);
-    // Only follow the finished turn to its own page when the learner is still on the screen that was
+    // Only show the finished turn's page when the learner is still on the screen that was
     // waiting for it (the bare generation view, or this same project). If they navigated to another
     // project or the project list while it ran, jumping there now would rip them away from whatever
     // they're doing -- the page is saved regardless, so opening this project later already shows it.
     const current = routeRef.current;
     const stillWaitingHere =
       current.screen === "objective" || ("sessionId" in current && current.sessionId === id);
-    if (stillWaitingHere) {
-      navigate(next, replace);
-      setRoute(next);
-    }
+    if (!stillWaitingHere) return;
+    localStorage.setItem(SESSION_STORAGE_KEY, id);
+    setSessionId(id);
+    setPage(resultPage);
+    // A new project starts on its roadmap, and the URL says so -- so a reload lands there rather
+    // than on a bare /projects.
+    const next = routeForPage(resultPage, id);
+    navigate(next, replace);
+    setRoute(next);
   }
 
   /** Ends whatever turn is currently tracked, everywhere it is tracked: the inline feed, the
@@ -665,8 +669,28 @@ function App() {
     }
   }
 
+  /** An action clicked while a *different* project's turn runs. Read-only GETs, never sendAction: that
+   * could start a second turn, and this tab tracks one at a time (see turnSessionId). A retry always
+   * needs a turn, even though an earlier attempt's page is stored under the same id. */
+  async function openStoredPage(id: string, action: string) {
+    setError(null);
+    try {
+      if (action === RETRY_ACTION) throw new ApiError(404, "");
+      const res = action === SHOW_ROADMAP_ACTION ? await getRoadmap(id) : await getExercise(id, action);
+      applyPage(id, res.page, false);
+    } catch (err) {
+      const needsTurn = err instanceof ApiError && err.status === 404;
+      setError(needsTurn ? OTHER_PROJECT_BUSY : messageFor(err));
+      window.scrollTo({ top: 0 });
+    }
+  }
+
   async function handleAction(action: string, payload: Record<string, unknown> = {}) {
-    if (!sessionId || busy) return;
+    if (!sessionId) return;
+    if (running) {
+      if (turnSessionId !== sessionId) await openStoredPage(sessionId, action);
+      return;
+    }
     // "Back to roadmap" always answers from the stored roadmap -- never a turn -- so it never needs
     // the feed. Every other action might run a turn (the backend answers from storage when it already
     // can, but the frontend has no way to tell in advance), so the feed is shown for those.
@@ -690,10 +714,7 @@ function App() {
         void finishPendingTurn(turn, sessionId, false);
         return;
       }
-      setPage(res.page);
-      const next = routeForPage(res.page, sessionId);
-      navigate(next);
-      setRoute(next);
+      applyPage(sessionId, res.page, false);
     } catch (err) {
       setError(messageFor(err));
     } finally {
@@ -1360,7 +1381,7 @@ function App() {
               onCancel={handleCancelTurn}
             />
           ) : (
-            <PageRenderer page={page} onAction={handleAction} submitting={busy} index={exerciseIndex} />
+            <PageRenderer page={page} onAction={handleAction} submitting={busyHere} index={exerciseIndex} />
           )}
         </main>
         {/* Never beside the roadmap itself -- it already lists every stage as its own content, so a
